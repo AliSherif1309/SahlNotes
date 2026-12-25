@@ -13,21 +13,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.sahl.notes.data.NoteColor
 
-// Core SahlNotes palette
-val EmeraldBackground = Color(0xFF091E18)
-val EmeraldSurface = Color(0xFF0E2A22)
-val EmeraldSurfaceElevated = Color(0xFF13362C)
-val EmeraldChip = Color(0xFF173D32)
-val EmeraldBorder = Color(0xFF1E4D3E)
-val GoldAccent = Color(0xFFE5BC54)
-val GoldAccentDim = Color(0x33E5BC54)
-val MintConfirm = Color(0xFF1FD199)
-val MintConfirmDim = Color(0x2E1FD199)
-val TextPrimary = Color(0xFFF3F8F5)
-val TextSecondary = Color(0xFFA7C2B7)
-val TextMuted = Color(0xFF78988C)
-val DangerRed = Color(0xFFE05A5A)
-
 fun NoteColor.surfaceColor(): Color = Color(backgroundHex)
 fun NoteColor.borderColor(): Color = Color(borderHex)
 fun NoteColor.swatchColor(): Color = Color(swatchHex)
@@ -37,9 +22,9 @@ private val SahlNotesColorScheme = darkColorScheme(
     onPrimary = EmeraldBackground,
     primaryContainer = GoldAccentDim,
     onPrimaryContainer = GoldAccent,
-    secondary = MintConfirm,
-    onSecondary = EmeraldBackground,
-    secondaryContainer = EmeraldChip,
+    secondary = EmeraldAccent,
+    onSecondary = Color.White,
+    secondaryContainer = EmeraldSoft,
     onSecondaryContainer = TextPrimary,
     background = EmeraldBackground,
     onBackground = TextPrimary,
@@ -48,7 +33,7 @@ private val SahlNotesColorScheme = darkColorScheme(
     surfaceVariant = EmeraldSurfaceElevated,
     onSurfaceVariant = TextSecondary,
     outline = EmeraldBorder,
-    outlineVariant = Color(0xFF173A2F),
+    outlineVariant = Color(0xFF232E2A),
     error = DangerRed,
     onError = Color.White
 )

@@ -711,7 +711,7 @@ fun FullScreenImageViewer(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xF005110E))
+                .background(Color(0xF00E1513))
         ) {
             bitmap?.let { bmp ->
                 Image(

@@ -36,7 +36,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val bgInt = 0xFF091E18.toInt()
+        val bgInt = 0xFF0E1513.toInt()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(bgInt),
             navigationBarStyle = SystemBarStyle.dark(bgInt)

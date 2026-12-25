@@ -84,10 +84,10 @@ import com.sahl.notes.domain.TemplateId
 import com.sahl.notes.ui.theme.EmeraldBackground
 import com.sahl.notes.ui.theme.EmeraldBorder
 import com.sahl.notes.ui.theme.EmeraldChip
+import com.sahl.notes.ui.theme.EmeraldSoft
 import com.sahl.notes.ui.theme.EmeraldSurface
 import com.sahl.notes.ui.theme.EmeraldSurfaceElevated
 import com.sahl.notes.ui.theme.GoldAccent
-import com.sahl.notes.ui.theme.GoldAccentDim
 import com.sahl.notes.ui.theme.MintConfirm
 import com.sahl.notes.ui.theme.TextMuted
 import com.sahl.notes.ui.theme.TextPrimary
@@ -295,19 +295,20 @@ fun TemplatesPickerSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(GoldAccentDim),
-                            contentAlignment = Alignment.Center
+                        Surface(
+                            shape = CircleShape,
+                            color = EmeraldSoft,
+                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
+                            modifier = Modifier.size(40.dp)
                         ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                tint = GoldAccent,
-                                modifier = Modifier.size(21.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = GoldAccent,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
                         }
                         Column(
                             modifier = Modifier.weight(1f),

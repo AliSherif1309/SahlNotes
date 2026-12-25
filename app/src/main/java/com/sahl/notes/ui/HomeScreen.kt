@@ -1,5 +1,6 @@
 package com.sahl.notes.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -11,15 +12,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
@@ -47,14 +54,19 @@ import androidx.compose.material.icons.rounded.PostAdd
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tag
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,8 +78,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sahl.notes.R
 import com.sahl.notes.data.NoteColor
@@ -80,19 +94,20 @@ import com.sahl.notes.ui.components.LabelsPickerSheet
 import com.sahl.notes.ui.components.NoteCard
 import com.sahl.notes.ui.components.NoteQuickActionsSheet
 import com.sahl.notes.ui.components.SahlConfirmDialog
+import com.sahl.notes.ui.components.SahlTopAppBar
 import com.sahl.notes.ui.components.TemplatesPickerSheet
 import com.sahl.notes.ui.components.copyNoteToClipboard
 import com.sahl.notes.ui.components.formatNoteForSharing
 import com.sahl.notes.ui.components.shareNoteText
 import com.sahl.notes.ui.theme.DangerRed
+import com.sahl.notes.ui.theme.EmeraldAccent
 import com.sahl.notes.ui.theme.EmeraldBackground
 import com.sahl.notes.ui.theme.EmeraldBorder
-import com.sahl.notes.ui.theme.EmeraldChip
+import com.sahl.notes.ui.theme.EmeraldSoft
 import com.sahl.notes.ui.theme.EmeraldSurface
 import com.sahl.notes.ui.theme.EmeraldSurfaceElevated
 import com.sahl.notes.ui.theme.GoldAccent
-import com.sahl.notes.ui.theme.GoldAccentDim
-import com.sahl.notes.ui.theme.MintConfirm
+import com.sahl.notes.ui.theme.GoldWhisper
 import com.sahl.notes.ui.theme.TextMuted
 import com.sahl.notes.ui.theme.TextPrimary
 import com.sahl.notes.ui.theme.TextSecondary
@@ -101,6 +116,7 @@ import com.sahl.notes.ui.theme.TextSecondary
 fun HomeScreen(
     state: HomeUiState,
     onOpenDrawer: () -> Unit,
+    onReturnToNotes: () -> Unit,
     onSearchChange: (String) -> Unit,
     onToggleGridView: () -> Unit,
     onSelectFilter: (NotesFilter) -> Unit,
@@ -131,56 +147,88 @@ fun HomeScreen(
     var showEmptyTrashConfirm by remember { mutableStateOf(false) }
     var showTemplatesSheet by remember { mutableStateOf(false) }
 
+    // System Back inside Archive, Trash, active search, or sub-filter cleanly returns to Home
+    BackHandler(
+        enabled = state.destination != NavDestination.NOTES ||
+            state.searchQuery.isNotEmpty() ||
+            state.filter != NotesFilter.All
+    ) {
+        when {
+            state.searchQuery.isNotEmpty() -> onSearchChange("")
+            state.destination != NavDestination.NOTES -> onReturnToNotes()
+            state.filter != NotesFilter.All -> onSelectFilter(NotesFilter.All)
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(EmeraldBackground)
-            .displayCutoutPadding()
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
+            modifier = Modifier.fillMaxSize()
         ) {
-            // Top Search Bar + Grid/List Toggle
-            TopSearchHeader(
-                destination = state.destination,
-                query = state.searchQuery,
-                isGridView = state.isGridView,
-                onOpenDrawer = onOpenDrawer,
-                onSearchChange = onSearchChange,
-                onToggleGridView = onToggleGridView
-            )
-
-            // Horizontal Filter Chips (Notes destination)
             if (state.destination == NavDestination.NOTES) {
+                // Top Search Bar + Grid/List Toggle
+                TopSearchHeader(
+                    query = state.searchQuery,
+                    isGridView = state.isGridView,
+                    onOpenDrawer = onOpenDrawer,
+                    onSearchChange = onSearchChange,
+                    onToggleGridView = onToggleGridView
+                )
+
+                // Horizontal Filter Chips
                 FilterChipStrip(
                     state = state,
                     onSelectFilter = onSelectFilter
                 )
-            } else if (state.destination == NavDestination.TRASH) {
-                TrashBanner(
-                    hasNotes = state.allDisplayedNotes.isNotEmpty(),
-                    onEmptyTrashClick = { showEmptyTrashConfirm = true }
+            } else {
+                // Dedicated always-visible TopAppBar with 48dp RTL-aware Back button for Archive & Trash
+                val isTrash = state.destination == NavDestination.TRASH
+                SahlTopAppBar(
+                    title = stringResource(if (isTrash) R.string.nav_trash else R.string.nav_archive),
+                    leadingIcon = if (isTrash) Icons.Rounded.DeleteOutline else Icons.Rounded.Archive,
+                    onBack = onReturnToNotes,
+                    actions = {
+                        if (isTrash && state.allDisplayedNotes.isNotEmpty()) {
+                            IconButton(
+                                onClick = { showEmptyTrashConfirm = true },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = stringResource(R.string.empty_trash_action),
+                                    tint = DangerRed
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = onToggleGridView,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (state.isGridView) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
+                                contentDescription = stringResource(
+                                    if (state.isGridView) R.string.toggle_list else R.string.toggle_grid
+                                ),
+                                tint = TextSecondary
+                            )
+                        }
+                    }
                 )
-            } else if (state.destination == NavDestination.ARCHIVE) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Archive,
-                        contentDescription = null,
-                        tint = GoldAccent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.nav_archive),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = GoldAccent
+
+                // Compact search input for filtering Archive / Trash
+                CompactSearchRow(
+                    placeholder = stringResource(R.string.search_placeholder),
+                    query = state.searchQuery,
+                    onSearchChange = onSearchChange
+                )
+
+                if (isTrash) {
+                    TrashBanner(
+                        hasNotes = state.allDisplayedNotes.isNotEmpty(),
+                        onEmptyTrashClick = { showEmptyTrashConfirm = true }
                     )
                 }
             }
@@ -346,35 +394,36 @@ fun HomeScreen(
 
 @Composable
 private fun TopSearchHeader(
-    destination: NavDestination,
     query: String,
     isGridView: Boolean,
     onOpenDrawer: () -> Unit,
     onSearchChange: (String) -> Unit,
     onToggleGridView: () -> Unit
 ) {
-    val placeholder = when (destination) {
-        NavDestination.NOTES -> stringResource(R.string.search_placeholder)
-        NavDestination.ARCHIVE -> stringResource(R.string.nav_archive)
-        NavDestination.TRASH -> stringResource(R.string.nav_trash)
-    }
-
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = EmeraldSurface,
         border = BorderStroke(1.dp, EmeraldBorder),
         modifier = Modifier
             .fillMaxWidth()
+            .windowInsetsPadding(
+                WindowInsets.statusBars
+                    .union(WindowInsets.displayCutout)
+                    .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+            )
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .height(52.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 6.dp),
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onOpenDrawer) {
+            IconButton(
+                onClick = onOpenDrawer,
+                modifier = Modifier.size(48.dp)
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.Menu,
                     contentDescription = stringResource(R.string.menu_open),
@@ -390,10 +439,11 @@ private fun TopSearchHeader(
             ) {
                 if (query.isEmpty()) {
                     Text(
-                        text = placeholder,
+                        text = stringResource(R.string.search_placeholder),
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextMuted,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 BasicTextField(
@@ -410,7 +460,10 @@ private fun TopSearchHeader(
             }
 
             if (query.isNotEmpty()) {
-                IconButton(onClick = { onSearchChange("") }) {
+                IconButton(
+                    onClick = { onSearchChange("") },
+                    modifier = Modifier.size(44.dp)
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.search_clear),
@@ -420,7 +473,10 @@ private fun TopSearchHeader(
                 }
             }
 
-            IconButton(onClick = onToggleGridView) {
+            IconButton(
+                onClick = onToggleGridView,
+                modifier = Modifier.size(48.dp)
+            ) {
                 Icon(
                     imageVector = if (isGridView) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
                     contentDescription = stringResource(
@@ -428,6 +484,76 @@ private fun TopSearchHeader(
                     ),
                     tint = TextSecondary
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactSearchRow(
+    placeholder: String,
+    query: String,
+    onSearchChange: (String) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = EmeraldSurfaceElevated,
+        border = BorderStroke(1.dp, EmeraldBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .height(44.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                tint = TextMuted,
+                modifier = Modifier.size(18.dp)
+            )
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onSearchChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = TextPrimary,
+                        textDirection = TextDirection.Content
+                    ),
+                    cursorBrush = SolidColor(GoldAccent),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (query.isNotEmpty()) {
+                IconButton(
+                    onClick = { onSearchChange("") },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.search_clear),
+                        tint = TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }
@@ -554,15 +680,15 @@ private fun SahlFilterChip(
             containerColor = EmeraldSurface,
             labelColor = TextSecondary,
             iconColor = TextSecondary,
-            selectedContainerColor = GoldAccent,
-            selectedLabelColor = EmeraldBackground,
-            selectedLeadingIconColor = EmeraldBackground
+            selectedContainerColor = EmeraldSoft,
+            selectedLabelColor = GoldAccent,
+            selectedLeadingIconColor = GoldAccent
         ),
         border = FilterChipDefaults.filterChipBorder(
             enabled = true,
             selected = selected,
             borderColor = EmeraldBorder,
-            selectedBorderColor = GoldAccent
+            selectedBorderColor = EmeraldAccent
         )
     )
 }
@@ -670,19 +796,20 @@ private fun HomeEmptyState(state: HomeUiState) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .clip(CircleShape)
-                .background(GoldAccentDim),
-            contentAlignment = Alignment.Center
+        Surface(
+            shape = CircleShape,
+            color = EmeraldSoft,
+            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.5f)),
+            modifier = Modifier.size(68.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = GoldAccent,
-                modifier = Modifier.size(30.dp)
-            )
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = GoldAccent,
+                    modifier = Modifier.size(30.dp)
+                )
+            }
         }
 
         if (isMainNotesEmpty) {
@@ -690,7 +817,7 @@ private fun HomeEmptyState(state: HomeUiState) {
                 Text(
                     text = stringResource(R.string.gentle_remembrance_line),
                     style = MaterialTheme.typography.titleMedium,
-                    color = GoldAccent,
+                    color = GoldWhisper,
                     textAlign = TextAlign.Center
                 )
             } else {
@@ -745,7 +872,7 @@ private fun HomeEmptyState(state: HomeUiState) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun DualCreateBar(
     onNewNote: () -> Unit,
@@ -754,21 +881,28 @@ private fun DualCreateBar(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(26.dp),
         color = EmeraldSurfaceElevated,
         border = BorderStroke(1.dp, EmeraldBorder),
-        shadowElevation = 6.dp,
+        shadowElevation = 8.dp,
         modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 460.dp)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Primary Sahl Gold pill: New Note
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = GoldAccent,
                 modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .combinedClickable(
                         onClick = onNewNote,
@@ -776,75 +910,94 @@ private fun DualCreateBar(
                     )
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 11.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.EditNote,
                         contentDescription = null,
                         tint = EmeraldBackground,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                     Text(
                         text = stringResource(R.string.new_note),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = EmeraldBackground
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = EmeraldBackground,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
+            // Secondary emerald pill: New Checklist
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = EmeraldChip,
-                border = BorderStroke(1.dp, EmeraldBorder),
+                color = EmeraldSoft,
+                border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.7f)),
                 modifier = Modifier
+                    .weight(1.12f)
+                    .height(48.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .clickable(onClick = onNewChecklist)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.CheckBox,
                         contentDescription = null,
-                        tint = MintConfirm,
-                        modifier = Modifier.size(19.dp)
+                        tint = EmeraldAccent,
+                        modifier = Modifier.size(18.dp)
                     )
                     Text(
                         text = stringResource(R.string.new_checklist),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = TextPrimary
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = EmeraldChip,
-                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable(onClick = onOpenTemplates)
+            // Fixed-size 48dp icon-only Template button with tooltip & matching height
+            TooltipBox(
+                positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                tooltip = {
+                    PlainTooltip(
+                        containerColor = EmeraldSurfaceElevated,
+                        contentColor = TextPrimary
+                    ) {
+                        Text(stringResource(R.string.templates_sheet_title))
+                    }
+                },
+                state = rememberTooltipState()
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = EmeraldSoft,
+                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable(onClick = onOpenTemplates)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PostAdd,
-                        contentDescription = stringResource(R.string.templates_sheet_title),
-                        tint = GoldAccent,
-                        modifier = Modifier.size(19.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.templates_button),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = GoldAccent
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.PostAdd,
+                            contentDescription = stringResource(R.string.templates_sheet_title),
+                            tint = GoldAccent,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
                 }
             }
         }

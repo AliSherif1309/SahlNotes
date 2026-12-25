@@ -1,36 +1,36 @@
 /* ==========================================================================
-   SahlNotes Web PWA — Dark Emerald & Gold Theme + 6 Dark Note Colors + RTL
+   SahlNotes Web PWA — SahlTasks-Matched Dark Emerald & Gold Palette + RTL
    ========================================================================== */
 
 :root {
-  --bg: #091E18;
-  --bg-elevated: #0B241D;
-  --surface: #0E2A22;
-  --surface-2: #13362C;
-  --surface-hover: #173F33;
-  --surface-active: #1A4A3C;
-  --border: rgba(229, 188, 84, 0.20);
-  --border-subtle: rgba(236, 245, 242, 0.09);
-  --border-strong: rgba(229, 188, 84, 0.42);
-  --emerald-border: #1E4D3E;
+  --bg: #0E1513;
+  --bg-elevated: #131B18;
+  --surface: #17201D;
+  --surface-2: #1E2925;
+  --surface-hover: #22302B;
+  --surface-active: #16342A;
+  --border: rgba(212, 175, 55, 0.22);
+  --border-subtle: rgba(233, 238, 235, 0.09);
+  --border-strong: rgba(212, 175, 55, 0.45);
+  --emerald-border: #2A3531;
 
-  --gold: #E5BC54;
-  --gold-bright: #F4D277;
-  --gold-soft: rgba(229, 188, 84, 0.15);
-  --mint: #1FD199;
-  --mint-soft: rgba(31, 209, 153, 0.15);
-  --danger: #F16B6B;
-  --danger-soft: rgba(241, 107, 107, 0.16);
-  --warn: #F0AD4E;
+  --gold: #D4AF37;
+  --gold-bright: #E5BC54;
+  --gold-soft: rgba(212, 175, 55, 0.14);
+  --mint: #1E8A70;
+  --mint-soft: #16342A;
+  --danger: #EF7B7B;
+  --danger-soft: #3A1D1D;
+  --warn: #E7A15B;
 
-  --text: #F3F8F5;
-  --text-muted: #A7C2B7;
-  --text-subtle: #78988C;
-  --text-on-gold: #091E18;
+  --text: #E9EEEB;
+  --text-muted: #9AA7A1;
+  --text-subtle: #7B8983;
+  --text-on-gold: #0E1513;
 
   /* 6 Dark Note Colors (matching Android NoteColor enum exactly) */
-  --note-default-bg: #0E2A22;
-  --note-default-border: #1E4D3E;
+  --note-default-bg: #17201D;
+  --note-default-border: #2A3531;
   --note-gold-bg: #2B2614;
   --note-gold-border: #5D5127;
   --note-maroon-bg: #2E161B;
@@ -44,7 +44,7 @@
 
   --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.25);
   --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.44);
-  --ring: 0 0 0 2px rgba(229, 188, 84, 0.48);
+  --ring: 0 0 0 2px rgba(212, 175, 55, 0.45);
   color-scheme: dark;
 }
 
@@ -92,7 +92,7 @@ button {
   border-radius: 99px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(229, 188, 84, 0.4);
+  background: rgba(212, 175, 55, 0.4);
 }
 
 /* ==========================================================================
@@ -170,8 +170,8 @@ button {
   justify-content: center;
   padding: 24px;
   background:
-    radial-gradient(ellipse 70% 50% at 50% 0%, rgba(31, 209, 153, 0.11), transparent 65%),
-    radial-gradient(ellipse 50% 45% at 85% 90%, rgba(229, 188, 84, 0.09), transparent 60%),
+    radial-gradient(ellipse 70% 50% at 50% 0%, rgba(30, 138, 112, 0.12), transparent 65%),
+    radial-gradient(ellipse 50% 45% at 85% 90%, rgba(212, 175, 55, 0.08), transparent 60%),
     var(--bg);
 }
 
@@ -256,7 +256,7 @@ button {
   border-radius: 14px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: #FFFDF7;
-  color: #091E18;
+  color: #0E1513;
   font-weight: 700;
   font-size: 0.95rem;
   box-shadow: var(--shadow-sm);
@@ -264,7 +264,7 @@ button {
 }
 .btn-google:hover {
   transform: translateY(-1px);
-  box-shadow: 0 8px 22px rgba(229, 188, 84, 0.25);
+  box-shadow: 0 8px 22px rgba(212, 175, 55, 0.25);
 }
 .btn-google:disabled {
   opacity: 0.65;
@@ -490,7 +490,7 @@ button {
   font-size: 0.84rem;
 }
 .btn-install:hover {
-  background: rgba(229, 188, 84, 0.24);
+  background: rgba(212, 175, 55, 0.24);
 }
 
 .sidebar-controls {
@@ -569,7 +569,7 @@ button {
   flex-direction: column;
   overflow: hidden;
   background:
-    radial-gradient(ellipse 65% 40% at 75% -10%, rgba(20, 92, 75, 0.22), transparent 65%),
+    radial-gradient(ellipse 65% 40% at 75% -10%, rgba(11, 93, 75, 0.18), transparent 65%),
     var(--bg);
 }
 
@@ -580,7 +580,7 @@ button {
   gap: 12px;
   padding: 14px 22px;
   border-bottom: 1px solid var(--border-subtle);
-  background: rgba(9, 30, 24, 0.88);
+  background: rgba(14, 21, 19, 0.88);
   backdrop-filter: blur(10px);
   z-index: 20;
   flex-wrap: wrap;
@@ -668,7 +668,7 @@ button {
 }
 .pill-btn[aria-pressed="true"] {
   background: var(--mint-soft);
-  border-color: rgba(31, 209, 153, 0.45);
+  border-color: rgba(30, 138, 112, 0.45);
   color: var(--mint);
 }
 
@@ -681,7 +681,7 @@ button {
   top: 0;
   z-index: 15;
   padding: 14px 22px 10px;
-  background: linear-gradient(180deg, rgba(9, 30, 24, 0.96) 80%, rgba(9, 30, 24, 0));
+  background: linear-gradient(180deg, rgba(14, 21, 19, 0.96) 80%, rgba(14, 21, 19, 0));
 }
 
 .quick-capture-card {
@@ -689,7 +689,7 @@ button {
   margin: 0 auto;
   border-radius: 18px;
   border: 1px solid var(--border-strong);
-  background: linear-gradient(135deg, #12392F 0%, #0C261F 100%);
+  background: linear-gradient(135deg, #1E2925 0%, #17201D 100%);
   box-shadow: var(--shadow-md);
   padding: 12px 14px;
   display: flex;
@@ -711,7 +711,7 @@ button {
 
 .qc-mode-tabs {
   display: inline-flex;
-  background: rgba(9, 30, 24, 0.55);
+  background: rgba(14, 21, 19, 0.55);
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
   padding: 2px;
@@ -749,7 +749,7 @@ button {
 
 .qc-textarea {
   width: 100%;
-  background: rgba(9, 30, 24, 0.34);
+  background: rgba(14, 21, 19, 0.34);
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
   padding: 9px 12px;
@@ -776,7 +776,7 @@ button {
   gap: 8px;
   padding: 4px 8px;
   border-radius: 8px;
-  background: rgba(9, 30, 24, 0.32);
+  background: rgba(14, 21, 19, 0.32);
   font-size: 0.88rem;
 }
 .qc-draft-item span {
@@ -787,7 +787,7 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: rgba(9, 30, 24, 0.35);
+  background: rgba(14, 21, 19, 0.35);
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
   padding: 5px 8px;
@@ -847,7 +847,7 @@ button {
 }
 .color-dot.selected {
   border-color: var(--gold-bright);
-  box-shadow: 0 0 0 2px rgba(229, 188, 84, 0.38);
+  box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.38);
 }
 
 /* ==========================================================================
@@ -995,7 +995,7 @@ button {
   border-radius: 999px;
   font-size: 0.72rem;
   font-weight: 600;
-  background: rgba(9, 30, 24, 0.48);
+  background: rgba(14, 21, 19, 0.48);
   border: 1px solid var(--border-subtle);
   color: var(--text-muted);
 }
@@ -1107,7 +1107,7 @@ button {
   padding: 5px 10px;
   border-radius: 9px;
   border: 1px solid var(--border-subtle);
-  background: rgba(9, 30, 24, 0.45);
+  background: rgba(14, 21, 19, 0.45);
   color: var(--text-muted);
   font-size: 0.78rem;
   font-weight: 600;
@@ -1127,7 +1127,7 @@ button {
 }
 .chip-btn.mint-chip {
   color: var(--mint);
-  border-color: rgba(31, 209, 153, 0.4);
+  border-color: rgba(30, 138, 112, 0.4);
 }
 
 .icon-btn, .icon-btn-sm, .icon-btn-xs {
@@ -1153,7 +1153,7 @@ button {
 }
 
 .meta-select, .meta-input {
-  background: rgba(9, 30, 24, 0.55);
+  background: rgba(14, 21, 19, 0.55);
   border: 1px solid var(--emerald-border);
   border-radius: 9px;
   padding: 6px 10px;
@@ -1257,7 +1257,7 @@ button {
   gap: 8px;
   padding: 6px 8px;
   border-radius: 10px;
-  background: rgba(9, 30, 24, 0.28);
+  background: rgba(14, 21, 19, 0.28);
 }
 .editor-check-row input[type="checkbox"] {
   accent-color: var(--mint);
@@ -1339,7 +1339,7 @@ button {
 .editor-footer {
   padding: 12px 16px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(9, 30, 24, 0.35);
+  background: rgba(14, 21, 19, 0.35);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1464,7 +1464,7 @@ button {
 }
 
 .sticky-focus-body {
-  background: rgba(9, 30, 24, 0.28);
+  background: rgba(14, 21, 19, 0.28);
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
   padding: 9px 10px;
@@ -1609,7 +1609,7 @@ button {
   flex: 1;
   height: 5px;
   border-radius: 999px;
-  background: rgba(9, 30, 24, 0.65);
+  background: rgba(14, 21, 19, 0.65);
   overflow: hidden;
 }
 .checklist-progress-fill {
@@ -1642,8 +1642,8 @@ button {
 
 .note-chip.hashtag-chip {
   color: var(--mint);
-  border-color: rgba(31, 209, 153, 0.4);
-  background: rgba(9, 30, 24, 0.58);
+  border-color: rgba(30, 138, 112, 0.4);
+  background: rgba(14, 21, 19, 0.58);
   cursor: pointer;
 }
 .note-chip.hashtag-chip:hover {
@@ -1654,7 +1654,7 @@ button {
   padding: 9px 11px;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: rgba(9, 30, 24, 0.55);
+  background: rgba(14, 21, 19, 0.55);
   color: var(--gold);
   font-size: 0.8rem;
   font-weight: 600;
@@ -1665,7 +1665,7 @@ button {
   padding: 12px 14px;
   border-radius: 12px;
   border: 1px solid var(--border-subtle);
-  background: rgba(9, 30, 24, 0.35);
+  background: rgba(14, 21, 19, 0.35);
   line-height: 1.65;
   font-size: 0.94rem;
 }

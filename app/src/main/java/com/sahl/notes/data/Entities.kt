@@ -47,7 +47,7 @@ enum class NoteColor(
     val borderHex: Long,
     val swatchHex: Long
 ) {
-    DEFAULT("default", 0xFF0E2A22, 0xFF1E4D3E, 0xFF164236),
+    DEFAULT("default", 0xFF17201D, 0xFF2A3531, 0xFF1E8A70),
     GOLD("gold", 0xFF2B2614, 0xFF5D5127, 0xFF7B6A2E),
     MAROON("maroon", 0xFF2E161B, 0xFF662E3A, 0xFF8A384A),
     NAVY("navy", 0xFF122333, 0xFF274B6E, 0xFF2E618F),
