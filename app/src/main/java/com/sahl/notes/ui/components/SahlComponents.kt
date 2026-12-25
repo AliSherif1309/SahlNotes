@@ -22,20 +22,30 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Alarm
@@ -65,6 +75,7 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -105,9 +116,11 @@ import com.sahl.notes.domain.ChecklistOrdering
 import com.sahl.notes.domain.RichNoteParser
 import com.sahl.notes.domain.TrashPolicy
 import com.sahl.notes.ui.theme.DangerRed
+import com.sahl.notes.ui.theme.EmeraldAccent
 import com.sahl.notes.ui.theme.EmeraldBackground
 import com.sahl.notes.ui.theme.EmeraldBorder
 import com.sahl.notes.ui.theme.EmeraldChip
+import com.sahl.notes.ui.theme.EmeraldSoft
 import com.sahl.notes.ui.theme.EmeraldSurface
 import com.sahl.notes.ui.theme.EmeraldSurfaceElevated
 import com.sahl.notes.ui.theme.GoldAccent
@@ -142,21 +155,85 @@ fun sahlTextFieldColors() = OutlinedTextFieldDefaults.colors(
 )
 
 @Composable
+fun SahlTopAppBar(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    actions: @Composable RowScope.() -> Unit = {}
+) {
+    Surface(
+        color = EmeraldSurface,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(
+                        WindowInsets.statusBars
+                            .union(WindowInsets.displayCutout)
+                            .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                    )
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.back),
+                        tint = GoldAccent,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                if (leadingIcon != null) {
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Icon(
+                        imageVector = leadingIcon,
+                        contentDescription = null,
+                        tint = GoldAccent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                actions()
+            }
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = EmeraldBorder
+            )
+        }
+    }
+}
+
+@Composable
 fun SahlPillToggle(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val trackColor by animateColorAsState(
-        targetValue = if (checked) MintConfirm else EmeraldChip,
+        targetValue = if (checked) EmeraldAccent else EmeraldSurfaceElevated,
         label = "sahl_toggle_track"
     )
     val thumbColor by animateColorAsState(
-        targetValue = if (checked) EmeraldBackground else TextSecondary,
+        targetValue = if (checked) Color.White else TextSecondary,
         label = "sahl_toggle_thumb"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (checked) MintConfirm else EmeraldBorder,
+        targetValue = if (checked) EmeraldAccent else EmeraldBorder,
         label = "sahl_toggle_border"
     )
     val thumbOffset by animateDpAsState(
@@ -1108,8 +1185,8 @@ fun SahlUnionStrip(
     val apps = remember(context) { SahlUnionDiscovery.discover(context) }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = EmeraldSurfaceElevated,
+        shape = RoundedCornerShape(18.dp),
+        color = EmeraldSurface,
         border = BorderStroke(1.dp, EmeraldBorder),
         modifier = modifier.fillMaxWidth()
     ) {

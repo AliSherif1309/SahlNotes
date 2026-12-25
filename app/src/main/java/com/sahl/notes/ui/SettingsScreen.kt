@@ -18,14 +18,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -81,11 +84,15 @@ import com.sahl.notes.data.Updater
 import com.sahl.notes.sync.CloudSyncState
 import com.sahl.notes.sync.CloudSyncStatus
 import com.sahl.notes.ui.components.SahlPillToggle
+import com.sahl.notes.ui.components.SahlTopAppBar
 import com.sahl.notes.ui.components.SahlUnionStrip
 import com.sahl.notes.ui.theme.DangerRed
+import com.sahl.notes.ui.theme.EmeraldAccent
 import com.sahl.notes.ui.theme.EmeraldBackground
 import com.sahl.notes.ui.theme.EmeraldBorder
 import com.sahl.notes.ui.theme.EmeraldChip
+import com.sahl.notes.ui.theme.EmeraldSoft
+import com.sahl.notes.ui.theme.EmeraldSurface
 import com.sahl.notes.ui.theme.EmeraldSurfaceElevated
 import com.sahl.notes.ui.theme.GoldAccent
 import com.sahl.notes.ui.theme.MintConfirm
@@ -221,39 +228,24 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(EmeraldBackground)
-            .displayCutoutPadding()
     ) {
-        // Top Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 6.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(R.string.back),
-                    tint = TextPrimary
-                )
-            }
-            Text(
-                text = stringResource(R.string.settings_title),
-                style = MaterialTheme.typography.titleLarge,
-                color = GoldAccent
-            )
-        }
+        // Always-visible TopAppBar with 48dp RTL-aware Back button
+        SahlTopAppBar(
+            title = stringResource(R.string.settings_title),
+            onBack = onBack
+        )
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
+                .windowInsetsPadding(
+                    WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                )
+                .padding(horizontal = 16.dp, vertical = 14.dp)
                 .navigationBarsPadding()
-                .padding(bottom = 28.dp),
+                .padding(bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Account & Cloud Sync Card
@@ -570,16 +562,16 @@ fun SettingsScreen(
                             onClick = { if (!selected) onSelectLanguage(lang) },
                             label = { Text(stringResource(labelRes)) },
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = EmeraldChip,
+                                containerColor = EmeraldSurfaceElevated,
                                 labelColor = TextSecondary,
-                                selectedContainerColor = GoldAccent,
-                                selectedLabelColor = EmeraldBackground
+                                selectedContainerColor = EmeraldSoft,
+                                selectedLabelColor = GoldAccent
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
                                 selected = selected,
                                 borderColor = EmeraldBorder,
-                                selectedBorderColor = GoldAccent
+                                selectedBorderColor = EmeraldAccent
                             )
                         )
                     }
@@ -801,8 +793,8 @@ private fun SettingsCard(
     content: @Composable () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = EmeraldSurfaceElevated,
+        shape = RoundedCornerShape(18.dp),
+        color = EmeraldSurface,
         border = BorderStroke(1.dp, EmeraldBorder),
         modifier = Modifier.fillMaxWidth()
     ) {

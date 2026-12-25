@@ -1,27 +1,39 @@
 package com.sahl.notes.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -42,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
@@ -60,10 +73,11 @@ import com.sahl.notes.security.BiometricVault
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.sahl.notes.ui.theme.EmeraldBackground
+import com.sahl.notes.ui.theme.EmeraldBanner
 import com.sahl.notes.ui.theme.EmeraldBorder
-import com.sahl.notes.ui.theme.EmeraldChip
+import com.sahl.notes.ui.theme.EmeraldDeep
+import com.sahl.notes.ui.theme.EmeraldSoft
 import com.sahl.notes.ui.theme.EmeraldSurface
-import com.sahl.notes.ui.theme.EmeraldSurfaceElevated
 import com.sahl.notes.ui.theme.GoldAccent
 import com.sahl.notes.ui.theme.TextMuted
 import com.sahl.notes.ui.theme.TextPrimary
@@ -175,9 +189,16 @@ fun SahlNotesRoot(
         }
     }
 
+    // Ensure navigation drawer never lingers open when moving to a detail/settings screen
+    LaunchedEffect(screen) {
+        if (screen !is ScreenRoute.Home && drawerState.isOpen) {
+            drawerState.close()
+        }
+    }
+
     val drawerItemColors = NavigationDrawerItemDefaults.colors(
-        selectedContainerColor = EmeraldChip,
-        unselectedContainerColor = EmeraldSurface,
+        selectedContainerColor = EmeraldSoft,
+        unselectedContainerColor = Color.Transparent,
         selectedIconColor = GoldAccent,
         unselectedIconColor = TextSecondary,
         selectedTextColor = GoldAccent,
@@ -192,38 +213,61 @@ fun SahlNotesRoot(
                 drawerContainerColor = EmeraldSurface,
                 drawerContentColor = TextPrimary
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 12.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    // Drawer Brand Header
-                    Column(
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // SahlTasks-matched deep emerald drawer header
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                            .background(EmeraldDeep)
+                            .windowInsetsPadding(
+                                WindowInsets.statusBars
+                                    .union(WindowInsets.displayCutout)
+                                    .only(WindowInsetsSides.Top)
+                            )
+                            .padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = GoldAccent
-                        )
-                        Text(
-                            text = "${stringResource(R.string.drawer_tagline)} · v${BuildConfig.VERSION_NAME}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted
-                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.app_name),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "${stringResource(R.string.drawer_tagline)} · v${BuildConfig.VERSION_NAME}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = GoldAccent
+                            )
+                        }
+                        IconButton(
+                            onClick = { scope.launch { drawerState.close() } },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.close),
+                                tint = Color.White
+                            )
+                        }
                     }
 
                     HorizontalDivider(
-                        color = EmeraldBorder.copy(alpha = 0.7f),
-                        modifier = Modifier.padding(vertical = 6.dp)
+                        thickness = 1.dp,
+                        color = EmeraldBorder
                     )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .navigationBarsPadding()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
 
                     NavigationDrawerItem(
                         label = { Text(stringResource(R.string.nav_notes)) },
@@ -330,6 +374,7 @@ fun SahlNotesRoot(
                         shape = RoundedCornerShape(14.dp)
                     )
                     Spacer(modifier = Modifier.height(12.dp))
+                    }
                 }
             }
         }
@@ -340,6 +385,7 @@ fun SahlNotesRoot(
                     HomeScreen(
                         state = homeState,
                         onOpenDrawer = { scope.launch { drawerState.open() } },
+                        onReturnToNotes = { viewModel.selectDestination(NavDestination.NOTES) },
                         onSearchChange = viewModel::updateSearchQuery,
                         onToggleGridView = viewModel::toggleGridView,
                         onSelectFilter = viewModel::selectFilter,
@@ -430,6 +476,11 @@ fun SahlNotesRoot(
                 }
             }
 
+            // Close open Navigation Drawer first on system Back before anything else
+            BackHandler(enabled = drawerState.isOpen) {
+                scope.launch { drawerState.close() }
+            }
+
             // Floating Undo Snackbar sitting safely above navigation bar / dual FAB bar
             SnackbarHost(
                 hostState = snackbarHostState,
@@ -444,10 +495,10 @@ fun SahlNotesRoot(
             ) { data ->
                 Snackbar(
                     snackbarData = data,
-                    containerColor = EmeraldSurfaceElevated,
+                    containerColor = EmeraldBanner,
                     contentColor = TextPrimary,
                     actionColor = GoldAccent,
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(16.dp)
                 )
             }
         }
