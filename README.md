@@ -5,45 +5,57 @@
 <br/><br/>
 
 <a href="https://github.com/AliSherif1309/SahlNotes/releases/latest"><img src="https://img.shields.io/github/v/release/AliSherif1309/SahlNotes?label=Download%20APK&color=0B5D4B&style=for-the-badge" alt="Download APK"/></a>
-<a href="https://alisherif1309.github.io/SahlNotes/"><img src="https://img.shields.io/badge/Web%20App-PWA%20Live-E5BC54?style=for-the-badge&labelColor=091E18" alt="Web App PWA"/></a>
+<a href="https://alisherif1309.github.io/SahlNotes/"><img src="https://img.shields.io/badge/Web%20App-PWA%20Live-D4AF37?style=for-the-badge&labelColor=07382C" alt="Web App PWA Live"/></a>
 <img src="https://img.shields.io/badge/Language-Arabic%20%26%20English-D4AF37?style=for-the-badge" alt="Arabic & English"/>
 <img src="https://img.shields.io/badge/Privacy-Ad--Free%20%26%20Offline-073D32?style=for-the-badge" alt="Ad-Free & Offline"/>
 <img src="https://img.shields.io/badge/UI-Compose%20%26%20Material%203-1E8A70?style=for-the-badge" alt="Jetpack Compose & Material 3"/>
 
 </div>
 
-**SahlNotes (`سهل للملاحظات`)** is an offline-first, dark-emerald Google Keep alternative for Android crafted in Kotlin, Jetpack Compose, and Room as part of the **Sahl App Suite**.
+---
 
-## Highlights
+**SahlNotes (`سهل للملاحظات`)** is an offline-first, dark-emerald Google Keep alternative crafted for Android in Kotlin, Jetpack Compose, and Room — paired with a real-time installable Web PWA at **[alisherif1309.github.io/SahlNotes](https://alisherif1309.github.io/SahlNotes/)** — as part of the **Sahl Apps Family (`عائلة تطبيقات سهل`)**.
+
+> **سهل للملاحظات (v0.4.0):** تطبيق ملاحظات وقوائم مهام يعمل بلا إنترنت بالكامل، بهوية الزمرد الداكن والذهب وخط ثمانية المدمج، مع خزنة بيومترية للملاحظات الخاصة، سجل إصدارات محلي (آخر ١٠ نسخ)، دعم Markdown و`#الوسوم` و`[[الروابط بين الملاحظات]]`، استخراج النص من الصور (OCR)، تصدير PDF أصلي، قوالب سريعة، ومزامنة سحابية اختيارية مع تطبيق الويب.
+
+---
+
+## ✨ Highlights · أبرز المميزات (v0.4.0)
 
 | Feature | What it gives you |
 |---|---|
-| **Notes & Smart Checklists** | 2-column masonry grid & single-column list toggle, Pinned & Others sections, 6 dark-mode Sahl colors, smooth auto-save, clickable URL links, collapsible `Completed` checklist section with up/down reordering, Archive, 30-day auto-purging Trash, and 5-second Undo Snackbar. |
-| **Arabic-Normalized Instant Search** | Searches titles, bodies, checklist items, voice transcripts, and labels with Arabic normalization (`أ/إ/آ -> ا`, `ة -> ه`, `ى -> ي`, stripping tashkeel & tatweel) and automatic BiDi text directionality. |
-| **Reminders, Prayer Presets & Pin-to-Shade** | Per-note One-time, Daily, Weekly, and Monthly reminders via `AlarmManager` + `BootReceiver`, optional 1-tap `After Fajr / Dhuhr / Asr / Maghrib` presets from **Sahl Adhan** (`content://com.sahl.adhan.union/prayer_state`), `SahlNotif` emerald/gold notification cards with **Done / Archive**, **Snooze 30m**, and **Pin to Shade** actions, plus a silent pinned-notes notification channel. |
-| **Voice Notes & WebP Images** | Lightweight local `AAC/M4A` voice recording with inline playback bars on both cards and editor + 1-tap speech-to-text transcription; Camera & Gallery photos compressed automatically to local `WebP` (`max 1600px`, quality `80`) with full-screen pinch-to-zoom viewer. |
-| **1-Tap Share Target (`ACTION_SEND`)** | Share any text, link, or photo from any Android app into a transparent Sahl bottom sheet to save straight into `SahlNotes` in 1 tap. |
-| **Google Keep Takeout Import & JSON Backup** | Import Google Takeout `.zip` archives or individual Keep `.json` files (preserving notes, checklists, labels, colors, pin/archive/trash flags, and timestamps without duplicates), plus full local SAF JSON backup & restore. |
-| **Google Sign-In & Real-Time Firestore Sync** | Optional offline-first cloud sync via Firebase Auth (Credential Manager) + Firestore (`users/{uid}/notes` & `labels`) with Last-Write-Wins (`updatedAtMs`) & tombstone resolution; Room remains the instant local source of truth. |
-| **Sticky Quick-Add Shade Note (`RemoteInput`)** | Silent persistent `SahlNotif` emerald/gold card in the notification shade (auto-restored on reboot) with **`+ Quick Note`** direct-reply to jot and sync notes from any app without opening SahlNotes, plus **`+ Checklist`** and **`Open`**. |
-| **Dark-Emerald Home Screen Widget** | Scrollable home screen widget displaying pinned notes + 3 quick-create buttons (**Note**, **Checklist**, **Voice**) in Sahl's emerald/gold theme with EN/AR strings. |
-| **Installable Web App (PWA)** | Live at **[alisherif1309.github.io/SahlNotes](https://alisherif1309.github.io/SahlNotes/)** — zero-build-step dark-emerald PWA with real-time Firestore sync, pinned sticky quick-capture bar, sticky focus/pop-out mode, 2-column masonry / list toggle, Arabic-normalized search, and desktop reminder notifications. |
-| **Emerald, Gold & Offline Thmanyah** | Dark emerald (`#091E18` / `#0E2A22`), Sahl Gold (`#E5BC54`), Mint Confirm (`#1FD199`), bundled offline **Thmanyah Sans**, 100% EN/AR + RTL parity, Android 15 edge-to-edge safe-area insets, and a built-in GitHub Releases updater. |
+| 🔒 **Locked / Private Notes (Biometric Vault)** | Lock sensitive notes behind Android `BiometricPrompt` (fingerprint, face, or device PIN fallback). Hides note previews automatically on Home cards, home screen widget, search results, and notifications while syncing lock state metadata across devices. |
+| 🕒 **Note Version History (Last 10 Snapshots)** | Automatically saves up to 10 timestamped local snapshots per note (`note_revisions` Room table) on meaningful edits, with a clean bottom sheet to preview and 1-tap restore any earlier version. |
+| ✅ **Smart Reusable Checklists + SahlTasks Handoff** | Slim Sahl Gold progress bar (`X/Y`) on cards and inside the editor, 1-tap **Uncheck All (`إلغاء تحديد الكل`)** for reusable travel/grocery/maintenance checklists, collapsible `Completed` section with reordering, and 1-tap **Send to SahlTasks (`إرسال إلى سهل للمهام`)** when `com.sahl.tasks` is installed. |
+| ✍️ **Markdown, `#Hashtags` & `[[Note Links]]`** | Distraction-free instant editing paired with 1-tap lightweight Markdown preview (headings, **bold**, *italic*, `` `inline code` ``, bullet & task lists), clickable `#hashtags` (EN & AR) that filter notes immediately, and `[[Note Title]]` wiki-links that jump straight to linked notes. |
+| 📷 **Offline Image OCR (`Extract Text`) & WebP Photos** | Camera & Gallery photos compressed locally to crisp `WebP` (`max 1600px`) with pinch-to-zoom viewer and unbundled Play Services ML Kit **Extract Text (`استخراج النص`)** to append recognized text straight into your note while keeping the APK slim. |
+| 📄 **Native PDF Export & Quick Settings Tile** | Export any note to a clean, print-friendly A4 PDF via Android's built-in `PdfDocument` using offline **Thmanyah** typography (with title, labels, body, checklist progress, and images) and share via `FileProvider`. Plus an Android **Quick Settings Tile** to open a new note instantly from the shade. |
+| 📋 **Starter Templates & Smart Filter Chips** | 4 bilingual quick templates on long-press FAB or `+ Template` (**Meeting Notes**, **Travel Packing Checklist**, **Daily Gratitude & Adhkar**, **Equipment / Work Log**) plus horizontal smart filter chips (`All`, `Pinned`, `Checklists`, `Voice`, `Images`, `Reminders`, `Locked`, `#Hashtags`, and Labels). |
+| 🔔 **Reminders, Prayer Presets & Sticky Quick-Add** | One-time, Daily, Weekly, and Monthly reminders via `AlarmManager` + `BootReceiver`, 1-tap `After Fajr / Dhuhr / Asr / Maghrib` presets from **Sahl Adhan**, `SahlNotif` emerald/gold cards with **Done / Archive**, **Snooze 30m**, **Pin to Shade**, and a silent persistent **Sticky Quick-Add** (`RemoteInput`) card. |
+| 🎙️ **Voice Notes, Share Target & Keep Import** | Local `AAC/M4A` voice recording with inline playback + speech-to-text, 1-tap Android `ACTION_SEND` Share Target bottom sheet, **Google Keep Takeout `.zip`/`.json` import**, and portable SAF JSON backup & restore. |
+| ☁️ **Real-Time Cloud Sync, Widget & Live Web PWA** | Optional Google Sign-In + Firestore Last-Write-Wins sync with Room as instant offline source of truth, a dark-emerald Home Screen Widget, and the installable Web PWA live at **[alisherif1309.github.io/SahlNotes](https://alisherif1309.github.io/SahlNotes/)** (with smart filter chips, Markdown preview, checklist progress + Uncheck All, and sticky pop-out mode). |
+| 🌙 **Emerald, Gold & Offline Thmanyah** | 2-column masonry / list toggle, 6 dark-mode Sahl colors, Arabic-normalized instant search (`أ/إ/آ -> ا`, `ة -> ه`, `ى -> ي`, stripping tashkeel), bundled offline **Thmanyah Sans**, 100% EN/AR + RTL parity, Android 15 edge-to-edge safe-area insets, and built-in GitHub Releases updater. |
 
-## Install in Seconds
+---
+
+## 📲 Install in Seconds
 
 ### Direct APK Download
-1. Download the latest signed APK from **[GitHub Releases](https://github.com/AliSherif1309/SahlNotes/releases/latest)** (`SahlNotes-v<version>.apk`) and verify its SHA-256 against `SHA256SUMS.txt`.
-2. Open the `.apk` on your Android device (Android 8.0+ / API 26+) to install.
+1. Tap **[Download APK](https://github.com/AliSherif1309/SahlNotes/releases/latest)** above (`SahlNotes-v<version>.apk`) and verify its checksum against `SHA256SUMS.txt`.
+2. Open the downloaded `.apk` file on your Android device (Android 8.0+ / API 26+) to install.
+3. **SahlNotes** also includes a built-in **Check for updates** option in Settings.
 
 ### Install & Auto-Update with Obtainium
-Track releases directly in **[Obtainium](https://github.com/ImranR98/Obtainium)** using the repository URL:
+Track signed releases automatically in **[Obtainium](https://github.com/ImranR98/Obtainium)**:
 - **App Source URL:** `https://github.com/AliSherif1309/SahlNotes`
 - **APK Asset Pattern:** `SahlNotes-v.*\.apk`
 
-`SahlNotes` also includes a built-in **Check for updates** option in Settings with a zero-rate-limit GitHub Releases fallback.
+### Open Web App (PWA)
+Visit **[https://alisherif1309.github.io/SahlNotes/](https://alisherif1309.github.io/SahlNotes/)** on desktop or mobile and click **Install App** for a synced dark-emerald PWA.
 
-## Build & Test
+---
+
+## 🛠️ Build & Test
 
 Requires JDK 17, Python 3, and Android SDK 35:
 
@@ -52,12 +64,27 @@ Requires JDK 17, Python 3, and Android SDK 35:
 python3 tools/prepare_thmanyah.py --check-apk app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## The Sahl Apps Family · عائلة تطبيقات سهل
+---
 
-A calm, ad-free, privacy-first, bilingual (Arabic & English) suite of everyday Android apps connected via **Sahl Union**:
+## 🌿 The Sahl Apps Family · عائلة تطبيقات سهل
 
-[Sahl Adhan](https://github.com/AliSherif1309/SahlAdhan) · [Sahl Qibla](https://github.com/AliSherif1309/SahlQibla) · [Sahl Tasks](https://github.com/AliSherif1309/SahlTasks) · [Sahl Bookmarks](https://github.com/AliSherif1309/SahlBookmarks) · [Sahl Maps](https://github.com/AliSherif1309/SahlMaps) · [Sahl Phone](https://github.com/AliSherif1309/SahlPhone) · [Sahl Contacts](https://github.com/AliSherif1309/SahlContacts) · [Sahl Messages](https://github.com/AliSherif1309/SahlMessages) · [Sahl Camera](https://github.com/AliSherif1309/SahlCamera) · [Sahl Gallery](https://github.com/AliSherif1309/SahlGallery) · [Sahl Files](https://github.com/AliSherif1309/SahlFiles) · [Sahl PDF](https://github.com/AliSherif1309/SahlPDF) · [Sahl Voice](https://github.com/AliSherif1309/SahlVoice) · [Sahl Tools](https://github.com/AliSherif1309/SahlTools) · [Sahl Sync](https://github.com/AliSherif1309/SahlSync) · [Sahl Home](https://github.com/AliSherif1309/SahlHome)
+A calm, ad-free, privacy-first, bilingual (**Arabic & English**) suite of everyday Android apps crafted in **Emerald & Gold** and connected via **Sahl Union**:
 
-## License & Sadaqah Jariyah
+| App | Focus | Repository |
+|---|---|---|
+| 🕌 **Sahl Adhan** (`سهل للأذان`) | Accurate offline prayer times, adhan alerts & widgets | [AliSherif1309/SahlAdhan](https://github.com/AliSherif1309/SahlAdhan) |
+| 🧭 **Sahl Qibla** (`سهل للقبلة`) | Offline Qibla compass & prayer direction | [AliSherif1309/SahlQibla](https://github.com/AliSherif1309/SahlQibla) |
+| ✅ **Sahl Tasks** (`سهل للمهام`) | Offline task manager, habits, focus timer & calendar | [AliSherif1309/SahlTasks](https://github.com/AliSherif1309/SahlTasks) |
+| 📝 **SahlNotes** (`سهل للملاحظات`) | Offline-first notes, checklists, vault, Markdown & OCR | [AliSherif1309/SahlNotes](https://github.com/AliSherif1309/SahlNotes) |
+| 🔖 **Sahl Bookmarks** | Private bookmarks & read-later manager | [AliSherif1309/SahlBookmarks](https://github.com/AliSherif1309/SahlBookmarks) |
+| 🗺️ **Sahl Maps** | Calm offline-friendly maps & navigation | [AliSherif1309/SahlMaps](https://github.com/AliSherif1309/SahlMaps) |
+| 📞 **Sahl Phone / Contacts / Messages** | Clean bilingual dialer, contacts & SMS suite | [SahlPhone](https://github.com/AliSherif1309/SahlPhone) · [SahlContacts](https://github.com/AliSherif1309/SahlContacts) · [SahlMessages](https://github.com/AliSherif1309/SahlMessages) |
+| 📷 **Sahl Camera / Gallery / Voice** | Private photo capture, gallery & voice recorder | [SahlCamera](https://github.com/AliSherif1309/SahlCamera) · [SahlGallery](https://github.com/AliSherif1309/SahlGallery) · [SahlVoice](https://github.com/AliSherif1309/SahlVoice) |
+| 📁 **Sahl Files / PDF / Tools / Sync** | Everyday file manager, PDF viewer, utilities & local sync | [SahlFiles](https://github.com/AliSherif1309/SahlFiles) · [SahlPDF](https://github.com/AliSherif1309/SahlPDF) · [SahlTools](https://github.com/AliSherif1309/SahlTools) · [SahlSync](https://github.com/AliSherif1309/SahlSync) |
+| 🎨 **Sahl Home & Sahl TV** | Calm home launcher, theme hub & Android TV launcher | [SahlHome](https://github.com/AliSherif1309/SahlHome) · [SahlTV-Launcher](https://github.com/AliSherif1309/SahlTV-Launcher) |
 
-Released free and open-source with zero ads and zero tracking. Dedicated as a **Sadaqah Jariyah (صدقة جارية)** — may it be beneficial to everyone who preserves useful knowledge with it.
+---
+
+## 💚 License & Credits
+
+Released free and open-source with zero ads and zero tracking by **Ali Sherif (`AliSherif1309`)**. Dedicated as a **Sadaqah Jariyah (صدقة جارية)** — may it be beneficial to everyone who preserves useful knowledge with it.

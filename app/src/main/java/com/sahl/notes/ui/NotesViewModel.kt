@@ -2,6 +2,7 @@ package com.sahl.notes.ui
 
 import android.app.Activity
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
@@ -18,6 +19,7 @@ import com.sahl.notes.data.LabelEntity
 import com.sahl.notes.data.NoteAttachmentEntity
 import com.sahl.notes.data.NoteColor
 import com.sahl.notes.data.NoteEntity
+import com.sahl.notes.data.NoteRevisionEntity
 import com.sahl.notes.data.NoteType
 import com.sahl.notes.data.NoteWithDetails
 import com.sahl.notes.data.ReminderRepeat
@@ -26,6 +28,9 @@ import com.sahl.notes.data.Updater
 import com.sahl.notes.domain.ArabicSearchNormalizer
 import com.sahl.notes.domain.GoogleKeepImporter
 import com.sahl.notes.domain.KeepImportSummary
+import com.sahl.notes.domain.NoteTemplates
+import com.sahl.notes.domain.RichNoteParser
+import com.sahl.notes.domain.TemplateId
 import com.sahl.notes.media.MediaStorage
 import com.sahl.notes.media.VoicePlayerController
 import com.sahl.notes.notifications.ReminderScheduler
@@ -55,6 +60,12 @@ enum class NavDestination {
 sealed class NotesFilter {
     data object All : NotesFilter()
     data object Pinned : NotesFilter()
+    data object Checklists : NotesFilter()
+    data object Voice : NotesFilter()
+    data object Images : NotesFilter()
+    data object Reminders : NotesFilter()
+    data object Locked : NotesFilter()
+    data class Hashtag(val tag: String) : NotesFilter()
     data class Label(val labelId: String) : NotesFilter()
 }
 
@@ -125,6 +136,7 @@ class NotesViewModel(
     private val _screen = MutableStateFlow<ScreenRoute>(ScreenRoute.Home)
     private val _updaterState = MutableStateFlow<UpdaterUiState>(UpdaterUiState.Idle)
     private val _snackbarEvents = Channel<SnackbarNotice>(Channel.BUFFERED)
+    private val _unlockedNoteIds = MutableStateFlow<Set<String>>(emptySet())
 
     val screen: StateFlow<ScreenRoute> = _screen.asStateFlow()
     val language: StateFlow<AppLanguage> = _language.asStateFlow()
@@ -177,6 +189,12 @@ class NotesViewModel(
             when (validFilter) {
                 NotesFilter.All -> source
                 NotesFilter.Pinned -> source.filter { it.note.isPinned }
+                NotesFilter.Checklists -> source.filter { it.note.type == NoteType.CHECKLIST }
+                NotesFilter.Voice -> source.filter { it.voiceAttachments.isNotEmpty() }
+                NotesFilter.Images -> source.filter { it.imageAttachments.isNotEmpty() }
+                NotesFilter.Reminders -> source.filter { it.note.reminderAtMs != null }
+                NotesFilter.Locked -> source.filter { it.note.isLocked }
+                is NotesFilter.Hashtag -> source.filter { ArabicSearchNormalizer.matchesHashtag(it, validFilter.tag) }
                 is NotesFilter.Label -> source.filter { note ->
                     note.activeLabels.any { it.id == validFilter.labelId }
                 }
@@ -217,6 +235,98 @@ class NotesViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
 
     fun observeNote(noteId: String): Flow<NoteWithDetails?> = repository.observeNoteById(noteId)
+
+    fun observeRevisions(noteId: String): Flow<List<NoteRevisionEntity>> = repository.observeRevisions(noteId)
+
+    suspend fun getNoteSnapshot(noteId: String): NoteWithDetails? = withContext(Dispatchers.IO) {
+        repository.getNoteById(noteId)
+    }
+
+    fun isNoteUnlocked(noteId: String): Boolean = noteId in _unlockedNoteIds.value
+
+    fun markNoteUnlocked(noteId: String) {
+        _unlockedNoteIds.value = _unlockedNoteIds.value + noteId
+    }
+
+    fun lockVaultSession() {
+        val currentEditor = _screen.value as? ScreenRoute.Editor
+        _unlockedNoteIds.value = emptySet()
+        if (currentEditor != null) {
+            viewModelScope.launch {
+                val note = withContext(Dispatchers.IO) { repository.getNoteById(currentEditor.noteId) }
+                if (note?.note?.isLocked == true && (_screen.value as? ScreenRoute.Editor)?.noteId == currentEditor.noteId) {
+                    _screen.value = ScreenRoute.Home
+                }
+            }
+        }
+    }
+
+    fun selectHashtagFilter(tag: String) {
+        val clean = tag.removePrefix("#").trim()
+        if (clean.isEmpty()) return
+        _destination.value = NavDestination.NOTES
+        _filter.value = NotesFilter.Hashtag(clean)
+        _screen.value = ScreenRoute.Home
+    }
+
+    suspend fun findLinkedNote(targetTitle: String, excludeNoteId: String? = null): NoteWithDetails? =
+        withContext(Dispatchers.IO) {
+            val candidates = repository.getActiveNotesSnapshot()
+            RichNoteParser.findLinkedNote(targetTitle, candidates, excludeNoteId)
+        }
+
+    fun createFromTemplate(context: Context, templateId: TemplateId) {
+        viewModelScope.launch {
+            val resolved = NoteTemplates.resolve(context, templateId)
+            val created = withContext(Dispatchers.IO) {
+                repository.createNote(
+                    type = resolved.type,
+                    initialTitle = resolved.title,
+                    initialBody = resolved.body,
+                    initialColor = resolved.color,
+                    initialChecklistItems = resolved.checklistItems
+                )
+            }
+            _screen.value = ScreenRoute.Editor(
+                noteId = created.id,
+                isNewlyCreated = false
+            )
+        }
+    }
+
+    fun createAndOpenTitledNote(initialTitle: String) {
+        viewModelScope.launch {
+            val created = withContext(Dispatchers.IO) {
+                repository.createNote(
+                    type = NoteType.TEXT,
+                    initialTitle = initialTitle.trim()
+                )
+            }
+            _screen.value = ScreenRoute.Editor(
+                noteId = created.id,
+                isNewlyCreated = false
+            )
+        }
+    }
+
+    fun setLocked(noteId: String, locked: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val updated = repository.setLocked(noteId, locked)
+            if (updated != null && updated.note.isPinnedToShade && !updated.note.isTrashed && !updated.note.isArchived) {
+                SahlNotif.postPinnedToShade(app, updated)
+            }
+        }
+    }
+
+    suspend fun restoreRevision(noteId: String, revisionId: String): NoteWithDetails? =
+        withContext(Dispatchers.IO) {
+            val restored = repository.restoreRevision(noteId, revisionId)
+            if (restored != null && restored.note.isPinnedToShade && !restored.note.isTrashed && !restored.note.isArchived) {
+                SahlNotif.postPinnedToShade(getApplication(), restored)
+            }
+            restored
+        }
 
     fun selectDestination(destination: NavDestination) {
         _destination.value = destination
@@ -328,6 +438,7 @@ class NotesViewModel(
     }
 
     fun closeEditor(noteId: String, isNewlyCreated: Boolean) {
+        _unlockedNoteIds.value = _unlockedNoteIds.value - noteId
         _screen.value = ScreenRoute.Home
         if (isNewlyCreated) {
             viewModelScope.launch(Dispatchers.IO) {

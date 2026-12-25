@@ -46,11 +46,16 @@ import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RestoreFromTrash
+import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -97,6 +102,7 @@ import com.sahl.notes.data.NoteWithDetails
 import com.sahl.notes.data.SahlUnionApp
 import com.sahl.notes.data.SahlUnionDiscovery
 import com.sahl.notes.domain.ChecklistOrdering
+import com.sahl.notes.domain.RichNoteParser
 import com.sahl.notes.domain.TrashPolicy
 import com.sahl.notes.ui.theme.DangerRed
 import com.sahl.notes.ui.theme.EmeraldBackground
@@ -186,14 +192,15 @@ fun NoteCard(
     showTrashCountdown: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onHashtagClick: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val note = entry.note
     val color = entry.color
-    val borderColor = if (note.isPinned) {
-        GoldAccent.copy(alpha = 0.55f)
-    } else {
-        color.borderColor()
+    val borderColor = when {
+        note.isLocked -> GoldAccent.copy(alpha = 0.65f)
+        note.isPinned -> GoldAccent.copy(alpha = 0.55f)
+        else -> color.borderColor()
     }
 
     Surface(
@@ -212,8 +219,8 @@ fun NoteCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Image thumbnail strip on card
-            val images = entry.imageAttachments
+            // Image thumbnail strip on card (hidden when locked)
+            val images = if (note.isLocked) emptyList() else entry.imageAttachments
             if (images.isNotEmpty()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -254,16 +261,19 @@ fun NoteCard(
                 }
             }
 
-            // Title row + Pin indicator
-            if (note.title.isNotBlank() || note.isPinned) {
+            // Title row + Lock / Pin indicators
+            if (note.title.isNotBlank() || note.isPinned || note.isLocked) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (note.title.isNotBlank()) {
+                    val displayTitle = note.title.ifBlank {
+                        if (note.isLocked) stringResource(R.string.locked_note_title_fallback) else ""
+                    }
+                    if (displayTitle.isNotBlank()) {
                         Text(
-                            text = note.title,
+                            text = displayTitle,
                             style = MaterialTheme.typography.titleMedium.copy(
                                 textDirection = TextDirection.Content
                             ),
@@ -274,6 +284,14 @@ fun NoteCard(
                         )
                     } else {
                         Spacer(modifier = Modifier.weight(1f))
+                    }
+                    if (note.isLocked) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = stringResource(R.string.filter_locked),
+                            tint = GoldAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
                     }
                     if (note.isPinned) {
                         Icon(
@@ -286,15 +304,53 @@ fun NoteCard(
                 }
             }
 
-            // Body or Checklist preview
-            if (note.type == NoteType.CHECKLIST) {
+            // Locked placeholder OR Body / Checklist preview
+            if (note.isLocked) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = EmeraldBackground.copy(alpha = 0.6f),
+                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.38f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = GoldAccent,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.locked_note_hidden_preview),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            } else if (note.type == NoteType.CHECKLIST) {
                 val grouped = remember(entry.checklistItems) {
                     ChecklistOrdering.group(entry.checklistItems)
+                }
+                val progress = remember(entry.checklistItems) {
+                    ChecklistOrdering.progress(entry.checklistItems)
                 }
                 val previewLimit = if (isGrid) 5 else 4
                 val visibleActive = grouped.active.take(previewLimit)
 
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (progress.total > 0) {
+                        ChecklistProgressBar(
+                            progress = progress,
+                            compact = true,
+                            modifier = Modifier.padding(bottom = 2.dp)
+                        )
+                    }
+
                     visibleActive.forEach { item ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -363,8 +419,9 @@ fun NoteCard(
                     }
                 }
             } else if (note.body.isNotBlank()) {
+                val previewBody = remember(note.body) { RichNoteParser.stripMarkdownForPreview(note.body) }
                 Text(
-                    text = note.body,
+                    text = previewBody,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         textDirection = TextDirection.Content
                     ),
@@ -374,14 +431,59 @@ fun NoteCard(
                 )
             }
 
-            // Inline voice note player on card
-            val firstVoice = entry.voiceAttachments.firstOrNull()
+            // Inline voice note player on card (hidden when locked)
+            val firstVoice = if (note.isLocked) null else entry.voiceAttachments.firstOrNull()
             if (firstVoice != null) {
                 VoiceNotePlayerBar(
                     attachment = firstVoice,
                     compact = true,
                     readOnly = true
                 )
+            }
+
+            // Clickable #hashtag pills (hidden when locked unless in title)
+            val hashtags = remember(entry.note.id, entry.note.title, entry.note.body, entry.note.isLocked, entry.checklistItems) {
+                RichNoteParser.extractUniqueHashtags(entry)
+            }
+            if (hashtags.isNotEmpty()) {
+                val maxTags = if (isGrid) 2 else 4
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    hashtags.take(maxTags).forEach { tag ->
+                        Surface(
+                            shape = RoundedCornerShape(7.dp),
+                            color = EmeraldBackground.copy(alpha = 0.6f),
+                            border = BorderStroke(1.dp, MintConfirm.copy(alpha = 0.4f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .clickable { onHashtagClick(tag) }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tag,
+                                    contentDescription = null,
+                                    tint = MintConfirm,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = tag,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        textDirection = TextDirection.Content
+                                    ),
+                                    color = MintConfirm,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             // Reminder & Pinned-to-Shade indicator pills
@@ -743,13 +845,17 @@ fun LabelsPickerSheet(
 @Composable
 fun NoteQuickActionsSheet(
     entry: NoteWithDetails,
+    showSendToSahlTasks: Boolean = false,
     onPinToggle: () -> Unit,
     onTogglePinToShade: () -> Unit,
+    onToggleLock: () -> Unit = {},
     onPickColor: () -> Unit,
     onPickLabels: () -> Unit,
     onArchiveToggle: () -> Unit,
     onCopy: () -> Unit,
     onShare: () -> Unit,
+    onExportPdf: () -> Unit = {},
+    onSendToSahlTasks: () -> Unit = {},
     onTrash: () -> Unit,
     onRestore: () -> Unit,
     onDeleteForever: () -> Unit,
@@ -826,6 +932,15 @@ fun NoteQuickActionsSheet(
                     }
                 )
                 SheetActionRow(
+                    icon = if (note.isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                    label = stringResource(if (note.isLocked) R.string.unlock_note else R.string.lock_note),
+                    tint = if (note.isLocked) GoldAccent else TextPrimary,
+                    onClick = {
+                        onDismiss()
+                        onToggleLock()
+                    }
+                )
+                SheetActionRow(
                     icon = Icons.Rounded.Palette,
                     label = stringResource(R.string.color),
                     onClick = {
@@ -841,22 +956,43 @@ fun NoteQuickActionsSheet(
                         onPickLabels()
                     }
                 )
-                SheetActionRow(
-                    icon = Icons.Rounded.ContentCopy,
-                    label = stringResource(R.string.copy),
-                    onClick = {
-                        onDismiss()
-                        onCopy()
+                if (!note.isLocked) {
+                    SheetActionRow(
+                        icon = Icons.Rounded.ContentCopy,
+                        label = stringResource(R.string.copy),
+                        onClick = {
+                            onDismiss()
+                            onCopy()
+                        }
+                    )
+                    SheetActionRow(
+                        icon = Icons.Rounded.Share,
+                        label = stringResource(R.string.share),
+                        onClick = {
+                            onDismiss()
+                            onShare()
+                        }
+                    )
+                    SheetActionRow(
+                        icon = Icons.Rounded.PictureAsPdf,
+                        label = stringResource(R.string.export_pdf),
+                        onClick = {
+                            onDismiss()
+                            onExportPdf()
+                        }
+                    )
+                    if (showSendToSahlTasks) {
+                        SheetActionRow(
+                            icon = Icons.Rounded.Send,
+                            label = stringResource(R.string.send_to_sahl_tasks),
+                            tint = MintConfirm,
+                            onClick = {
+                                onDismiss()
+                                onSendToSahlTasks()
+                            }
+                        )
                     }
-                )
-                SheetActionRow(
-                    icon = Icons.Rounded.Share,
-                    label = stringResource(R.string.share),
-                    onClick = {
-                        onDismiss()
-                        onShare()
-                    }
-                )
+                }
                 SheetActionRow(
                     icon = if (note.isArchived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
                     label = stringResource(if (note.isArchived) R.string.unarchive else R.string.archive),

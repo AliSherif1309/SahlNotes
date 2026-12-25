@@ -1,39 +1,48 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 240" width="900" height="240" role="img" aria-label="SahlNotes banner">
   <defs>
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#145C4B"/>
-      <stop offset="55%" stop-color="#0C2E25"/>
-      <stop offset="100%" stop-color="#091E18"/>
+      <stop offset="0%" stop-color="#072A22"/>
+      <stop offset="55%" stop-color="#0B5D4B"/>
+      <stop offset="100%" stop-color="#136E56"/>
     </linearGradient>
-    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#F7D87C"/>
-      <stop offset="50%" stop-color="#E5BC54"/>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F7D36A"/>
+      <stop offset="50%" stop-color="#D4AF37"/>
       <stop offset="100%" stop-color="#B88922"/>
     </linearGradient>
+    <linearGradient id="penGold" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#B88922"/>
+      <stop offset="50%" stop-color="#D4AF37"/>
+      <stop offset="100%" stop-color="#F7D36A"/>
+    </linearGradient>
   </defs>
-  <rect width="1200" height="320" rx="28" fill="url(#bg)"/>
-  <rect x="6" y="6" width="1188" height="308" rx="24" fill="none" stroke="url(#gold)" stroke-opacity="0.35" stroke-width="2"/>
+  <rect x="2" y="2" width="896" height="236" rx="24" fill="url(#bg)" stroke="url(#gold)" stroke-width="2.5"/>
 
-  <!-- Subtle Geometric Watermark -->
-  <g transform="translate(1030, 160)" opacity="0.08">
-    <rect x="-85" y="-85" width="170" height="170" rx="14" fill="none" stroke="#FFF8E7" stroke-width="3"/>
-    <rect x="-85" y="-85" width="170" height="170" rx="14" fill="none" stroke="#FFF8E7" stroke-width="3" transform="rotate(45)"/>
+  <!-- Subtle Sahl geometric motif matching SahlAdhan / SahlTasks banners -->
+  <g opacity="0.9">
+    <circle cx="772" cy="120" r="88" fill="none" stroke="#D4AF37" stroke-opacity="0.18" stroke-width="1.5"/>
+    <circle cx="772" cy="120" r="64" fill="none" stroke="#D4AF37" stroke-opacity="0.16" stroke-width="1.2"/>
+    <rect x="708" y="56" width="128" height="128" rx="18" fill="none" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="1.5"/>
+    <rect x="708" y="56" width="128" height="128" rx="18" fill="none" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="1.5" transform="rotate(45 772 120)"/>
   </g>
 
-  <!-- SahlNotes Seal Icon -->
-  <g transform="translate(88, 72) scale(1.65)">
+  <!-- SahlNotes Signature Seal Icon (Folded Pearl-White Note Page + Gold Pen ONLY) -->
+  <g transform="translate(698, 46) scale(1.37)">
     <path d="M37,19h34a18,18 0,0 1,18 18v34a18,18 0,0 1,-18 18h-34a18,18 0,0 1,-18 -18v-34a18,18 0,0 1,18 -18z"
-          fill="#091E18" fill-opacity="0.45" stroke="url(#gold)" stroke-width="2.6"/>
-    <circle cx="54" cy="19" r="2.3" fill="#E5BC54"/>
+          fill="#07382C" fill-opacity="0.72" stroke="url(#gold)" stroke-width="2.4" stroke-opacity="0.95"/>
+    <circle cx="54" cy="19" r="2.2" fill="#F7D36A"/>
     <path d="M39,31L57,31L69,43L69,72A4,4 0,0 1,65 76L39,76A4,4 0,0 1,35 72L35,35A4,4 0,0 1,39 31Z" fill="#FFF8E7"/>
     <path d="M57,31L57,39A4,4 0,0 0,61 43L69,43Z" fill="#DDD1B4"/>
-    <path d="M42,48L59,48M42,56L54,56" stroke="#0E2A22" stroke-width="2.7" stroke-linecap="round"/>
-    <path d="M56.5,69.5L58.5,63.5L71.5,50.5A2.8,2.8 0,0 1,75.5 54.5L62.5,67.5Z" fill="url(#gold)"/>
+    <path d="M42,48L59,48M42,56L54,56" fill="none" stroke="#116B54" stroke-width="2.7" stroke-linecap="round"/>
+    <path d="M55.5,70.5L57.8,62.4L71.2,49.0A3.4,3.4 0,0 1,76.0 53.8L62.6,67.2Z" fill="#07382C" stroke="#07382C" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M56.5,69.5L58.5,63.5L71.5,50.5A2.8,2.8 0,0 1,75.5 54.5L62.5,67.5Z" fill="url(#penGold)"/>
+    <line x1="68.5" y1="53.5" x2="72.5" y2="57.5" stroke="#07382C" stroke-width="1.4"/>
   </g>
 
-  <!-- Brand Typography -->
-  <text x="295" y="138" fill="#FFF8E7" font-family="Segoe UI, Roboto, Arial, sans-serif" font-size="56" font-weight="700" letter-spacing="0.5">SahlNotes</text>
-  <text x="580" y="138" fill="#E5BC54" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="44" font-weight="700">· سهل للملاحظات</text>
-  <text x="297" y="192" fill="#B9D6CB" font-family="Segoe UI, Roboto, Arial, sans-serif" font-size="22">Offline-First Dark-Emerald Notes, Checklists, Voice &amp; Reminders</text>
-  <text x="297" y="232" fill="#1FD199" font-family="Segoe UI, Roboto, Arial, sans-serif" font-size="18" font-weight="600">Google Keep Takeout Import  •  Arabic-Normalized Search  •  Sahl Union</text>
+  <!-- Suite Pill + Bilingual Brand Typography -->
+  <rect x="52" y="40" width="154" height="26" rx="13" fill="#072A22" stroke="#D4AF37" stroke-width="1"/>
+  <text x="129" y="57" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="11.5" font-weight="700" fill="#F5C84C">SAHL APPS FAMILY</text>
+  <text x="52" y="114" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="36" font-weight="800" fill="#FFFFFF">SahlNotes  ·  <tspan fill="#F5C84C">سهل للملاحظات</tspan></text>
+  <text x="52" y="156" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="16" fill="#DCE8E3">Offline-first dark-emerald notes, checklists, biometric vault, Markdown,</text>
+  <text x="52" y="178" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="16" fill="#DCE8E3">voice &amp; OCR with real-time sync and Web PWA in Arabic and English.</text>
 </svg>

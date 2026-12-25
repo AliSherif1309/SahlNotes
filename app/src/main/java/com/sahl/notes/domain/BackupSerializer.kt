@@ -22,7 +22,7 @@ data class BackupPayload(
     val attachments: List<NoteAttachmentEntity> = emptyList()
 ) {
     companion object {
-        const val SCHEMA_VERSION = 2
+        const val SCHEMA_VERSION = 3
         const val APP_ID = "com.sahl.notes"
     }
 }
@@ -57,6 +57,7 @@ object BackupSerializer {
                     if (n.reminderAtMs != null) put("reminderAtMs", n.reminderAtMs) else put("reminderAtMs", JSONObject.NULL)
                     put("reminderRepeat", n.reminderRepeat.name)
                     put("isPinnedToShade", n.isPinnedToShade)
+                    put("isLocked", n.isLocked)
                 }
             )
         }
@@ -156,7 +157,8 @@ object BackupSerializer {
                     deleted = o.optBoolean("deleted", false),
                     reminderAtMs = reminderAt,
                     reminderRepeat = ReminderRepeat.fromString(o.optString("reminderRepeat", ReminderRepeat.NONE.name)),
-                    isPinnedToShade = o.optBoolean("isPinnedToShade", false)
+                    isPinnedToShade = o.optBoolean("isPinnedToShade", false),
+                    isLocked = o.optBoolean("isLocked", false)
                 )
             )
         }

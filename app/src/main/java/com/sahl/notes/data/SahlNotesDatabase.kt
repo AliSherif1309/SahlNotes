@@ -35,9 +35,10 @@ class NoteTypeConverters {
         ChecklistItemEntity::class,
         NoteAttachmentEntity::class,
         LabelEntity::class,
-        NoteLabelCrossRef::class
+        NoteLabelCrossRef::class,
+        NoteRevisionEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(NoteTypeConverters::class)
@@ -71,6 +72,30 @@ abstract class SahlNotesDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notes ADD COLUMN isLocked INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `note_revisions` (
+                        `id` TEXT NOT NULL,
+                        `noteId` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `body` TEXT NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `checklistJson` TEXT NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`noteId`) REFERENCES `notes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_note_revisions_noteId_createdAtMs` ON `note_revisions` (`noteId`, `createdAtMs`)"
+                )
+            }
+        }
+
         @Volatile
         private var instance: SahlNotesDatabase? = null
 
@@ -81,7 +106,7 @@ abstract class SahlNotesDatabase : RoomDatabase() {
                     SahlNotesDatabase::class.java,
                     "sahl_notes.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

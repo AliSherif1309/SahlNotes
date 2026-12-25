@@ -20,8 +20,33 @@ object ThmanyahFonts {
     @Volatile
     private var cachedFamily: FontFamily? = null
 
+    @Volatile
+    private var cachedRegularTypeface: android.graphics.Typeface? = null
+
+    @Volatile
+    private var cachedBoldTypeface: android.graphics.Typeface? = null
+
     fun warmUp(context: Context) {
         fontFamily(context)
+    }
+
+    fun typefaceRegular(context: Context): android.graphics.Typeface {
+        cachedRegularTypeface?.let { return it }
+        val loaded = runCatching {
+            extractFont(context, "r")?.let { android.graphics.Typeface.createFromFile(it) }
+        }.getOrNull() ?: android.graphics.Typeface.SANS_SERIF
+        cachedRegularTypeface = loaded
+        return loaded
+    }
+
+    fun typefaceBold(context: Context): android.graphics.Typeface {
+        cachedBoldTypeface?.let { return it }
+        val loaded = runCatching {
+            (extractFont(context, "b") ?: extractFont(context, "m"))
+                ?.let { android.graphics.Typeface.createFromFile(it) }
+        }.getOrNull() ?: android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+        cachedBoldTypeface = loaded
+        return loaded
     }
 
     fun fontFamily(context: Context): FontFamily {

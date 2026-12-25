@@ -76,7 +76,30 @@ data class NoteEntity(
     val deleted: Boolean = false,
     val reminderAtMs: Long? = null,
     val reminderRepeat: ReminderRepeat = ReminderRepeat.NONE,
-    val isPinnedToShade: Boolean = false
+    val isPinnedToShade: Boolean = false,
+    val isLocked: Boolean = false
+)
+
+@Entity(
+    tableName = "note_revisions",
+    foreignKeys = [
+        ForeignKey(
+            entity = NoteEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["noteId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["noteId", "createdAtMs"])]
+)
+data class NoteRevisionEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val noteId: String,
+    val title: String = "",
+    val body: String = "",
+    val type: NoteType = NoteType.TEXT,
+    val checklistJson: String = "[]",
+    val createdAtMs: Long = System.currentTimeMillis()
 )
 
 @Entity(

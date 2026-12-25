@@ -166,7 +166,7 @@ interface SahlNotesDao {
         UPDATE notes
         SET deleted = 1, isPinned = 0, isArchived = 0, isTrashed = 1,
             reminderAtMs = NULL, reminderRepeat = 'NONE', isPinnedToShade = 0,
-            updatedAtMs = :nowMs
+            isLocked = 0, updatedAtMs = :nowMs
         WHERE id = :noteId
         """
     )
@@ -192,6 +192,35 @@ interface SahlNotesDao {
 
     @Query("SELECT * FROM note_label_cross_ref")
     suspend fun getAllCrossRefsRaw(): List<NoteLabelCrossRef>
+
+    @Query("SELECT * FROM note_revisions WHERE noteId = :noteId ORDER BY createdAtMs DESC")
+    fun observeRevisionsForNote(noteId: String): Flow<List<NoteRevisionEntity>>
+
+    @Query("SELECT * FROM note_revisions WHERE noteId = :noteId ORDER BY createdAtMs DESC")
+    suspend fun getRevisionsForNote(noteId: String): List<NoteRevisionEntity>
+
+    @Query("SELECT * FROM note_revisions WHERE id = :revisionId LIMIT 1")
+    suspend fun getRevisionById(revisionId: String): NoteRevisionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRevision(revision: NoteRevisionEntity)
+
+    @Query(
+        """
+        DELETE FROM note_revisions
+        WHERE noteId = :noteId
+          AND id NOT IN (
+              SELECT id FROM note_revisions
+              WHERE noteId = :noteId
+              ORDER BY createdAtMs DESC
+              LIMIT :keepCount
+          )
+        """
+    )
+    suspend fun trimRevisionsForNote(noteId: String, keepCount: Int = 10)
+
+    @Query("DELETE FROM note_revisions WHERE noteId = :noteId")
+    suspend fun deleteRevisionsForNote(noteId: String)
 
     @Transaction
     suspend fun replaceChecklistItems(noteId: String, items: List<ChecklistItemEntity>) {

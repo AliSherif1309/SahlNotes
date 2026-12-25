@@ -7,10 +7,28 @@ data class GroupedChecklist(
     val completed: List<ChecklistItemEntity>
 )
 
+data class ChecklistProgress(
+    val completed: Int,
+    val total: Int,
+    val fraction: Float
+)
+
 /**
- * Pure domain helpers for checklist completion grouping and deterministic ordering.
+ * Pure domain helpers for checklist completion grouping, progress calculation, and deterministic ordering.
  */
 object ChecklistOrdering {
+
+    fun progress(items: List<ChecklistItemEntity>): ChecklistProgress {
+        val meaningful = items.filter { it.text.isNotBlank() }
+        val total = meaningful.size
+        if (total == 0) return ChecklistProgress(completed = 0, total = 0, fraction = 0f)
+        val completed = meaningful.count { it.isChecked }
+        return ChecklistProgress(
+            completed = completed,
+            total = total,
+            fraction = (completed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        )
+    }
 
     fun group(items: List<ChecklistItemEntity>): GroupedChecklist {
         val sorted = items.sortedWith(compareBy<ChecklistItemEntity> { it.position }.thenBy { it.id })

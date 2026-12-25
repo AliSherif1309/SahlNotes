@@ -78,10 +78,12 @@ object SahlNotif {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val noteId = entry.note.id
         val notifId = ReminderLogic.reminderNotificationId(noteId)
-        val title = entry.note.title.ifBlank { context.getString(R.string.untitled_note) }
-        val compactBody = ReminderLogic.formatPreviewLines(entry, maxLines = 2)
-        val expandedBody = ReminderLogic.formatPreviewLines(entry, maxLines = 4)
-        val badge = context.getString(R.string.notif_badge_reminder)
+        val localized = AppPrefs.wrapContext(context)
+        val title = entry.note.title.ifBlank { localized.getString(R.string.untitled_note) }
+        val lockedPlaceholder = localized.getString(R.string.locked_note_notif_preview)
+        val compactBody = if (entry.note.isLocked) lockedPlaceholder else ReminderLogic.formatPreviewLines(entry, maxLines = 2)
+        val expandedBody = if (entry.note.isLocked) lockedPlaceholder else ReminderLogic.formatPreviewLines(entry, maxLines = 4)
+        val badge = localized.getString(R.string.notif_badge_reminder)
         val timeText = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
 
         val openIntent = openNotePendingIntent(context, noteId, notifId)
@@ -141,10 +143,12 @@ object SahlNotif {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val noteId = entry.note.id
         val notifId = ReminderLogic.pinnedNotificationId(noteId)
-        val title = entry.note.title.ifBlank { context.getString(R.string.untitled_note) }
-        val compactBody = ReminderLogic.formatPreviewLines(entry, maxLines = 2)
-        val expandedBody = ReminderLogic.formatPreviewLines(entry, maxLines = 4)
-        val badge = context.getString(R.string.notif_badge_pinned)
+        val localized = AppPrefs.wrapContext(context)
+        val title = entry.note.title.ifBlank { localized.getString(R.string.untitled_note) }
+        val lockedPlaceholder = localized.getString(R.string.locked_note_notif_preview)
+        val compactBody = if (entry.note.isLocked) lockedPlaceholder else ReminderLogic.formatPreviewLines(entry, maxLines = 2)
+        val expandedBody = if (entry.note.isLocked) lockedPlaceholder else ReminderLogic.formatPreviewLines(entry, maxLines = 4)
+        val badge = localized.getString(R.string.notif_badge_pinned)
 
         val openIntent = openNotePendingIntent(context, noteId, notifId)
         val archiveAction = Notification.Action.Builder(
@@ -251,17 +255,23 @@ object SahlNotif {
         val expandedBody: String
         if (latestNote != null) {
             val rawTitle = latestNote.note.title.trim()
-            val preview2 = ReminderLogic.formatPreviewLines(latestNote, maxLines = 2)
-            val preview4 = ReminderLogic.formatPreviewLines(latestNote, maxLines = 4)
-            if (rawTitle.isNotEmpty()) {
-                title = rawTitle
-                compactBody = preview2
-                expandedBody = preview4
+            if (latestNote.note.isLocked) {
+                title = rawTitle.ifEmpty { localized.getString(R.string.locked_note_title_fallback) }
+                compactBody = localized.getString(R.string.locked_note_notif_preview)
+                expandedBody = compactBody
             } else {
-                val lines = preview4.lines().filter { it.isNotBlank() }
-                title = lines.firstOrNull() ?: localized.getString(R.string.untitled_note)
-                compactBody = lines.drop(1).take(1).joinToString("\n")
-                expandedBody = lines.drop(1).take(3).joinToString("\n")
+                val preview2 = ReminderLogic.formatPreviewLines(latestNote, maxLines = 2)
+                val preview4 = ReminderLogic.formatPreviewLines(latestNote, maxLines = 4)
+                if (rawTitle.isNotEmpty()) {
+                    title = rawTitle
+                    compactBody = preview2
+                    expandedBody = preview4
+                } else {
+                    val lines = preview4.lines().filter { it.isNotBlank() }
+                    title = lines.firstOrNull() ?: localized.getString(R.string.untitled_note)
+                    compactBody = lines.drop(1).take(1).joinToString("\n")
+                    expandedBody = lines.drop(1).take(3).joinToString("\n")
+                }
             }
         } else {
             title = localized.getString(R.string.notif_sticky_empty_title)

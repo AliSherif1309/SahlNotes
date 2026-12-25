@@ -5,7 +5,7 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Signature Sahl Gold Inner Seal Rim -->
+    <!-- Signature Gold Seal Frame matching SahlAdhan / SahlTasks -->
     <path
         android:pathData="M37,19h34a18,18 0,0 1,18 18v34a18,18 0,0 1,-18 18h-34a18,18 0,0 1,-18 -18v-34a18,18 0,0 1,18 -18z"
         android:strokeWidth="2.4"
@@ -19,7 +19,7 @@
                 android:endX="89"
                 android:endY="89">
                 <item android:offset="0.0" android:color="#F7D36A" />
-                <item android:offset="0.5" android:color="#E5BC54" />
+                <item android:offset="0.5" android:color="#D4AF37" />
                 <item android:offset="1.0" android:color="#B88922" />
             </gradient>
         </aapt:attr>
@@ -27,30 +27,30 @@
     <!-- Top Signature Jewel Dot -->
     <path
         android:pathData="M54,16.8a2.2,2.2 0,1 1,0 4.4a2.2,2.2 0,1 1,0 -4.4z"
-        android:fillColor="#E5BC54" />
+        android:fillColor="#F7D36A" />
 
-    <!-- Crisp Pearl-White Rounded Note Card with Folded Top-Right Corner -->
+    <!-- SahlNotes Pearl-White Folded Note Page -->
     <path
         android:pathData="M39,31L57,31L69,43L69,72A4,4 0,0 1,65 76L39,76A4,4 0,0 1,35 72L35,35A4,4 0,0 1,39 31Z"
         android:fillColor="#FFF8E7" />
-    <!-- Folded Corner Flap -->
+    <!-- Folded Top-Right Corner Flap -->
     <path
         android:pathData="M57,31L57,39A4,4 0,0 0,61 43L69,43Z"
         android:fillColor="#DDD1B4" />
 
-    <!-- Two Clean Note Lines -->
+    <!-- Two Clean Emerald Note Lines -->
     <path
         android:pathData="M42,48L59,48M42,56L54,56"
         android:fillColor="#00000000"
-        android:strokeColor="#0E2A22"
+        android:strokeColor="#116B54"
         android:strokeWidth="2.7"
         android:strokeLineCap="round" />
 
-    <!-- Subtle Emerald Cutout Backing for Pen Separation -->
+    <!-- Subtle Dark-Emerald Separation Backing for Pen -->
     <path
         android:pathData="M55.5,70.5L57.8,62.4L71.2,49.0A3.4,3.4 0,0 1,76.0 53.8L62.6,67.2Z"
-        android:fillColor="#091E18"
-        android:strokeColor="#091E18"
+        android:fillColor="#07382C"
+        android:strokeColor="#07382C"
         android:strokeWidth="2.4"
         android:strokeLineJoin="round" />
 
@@ -64,9 +64,9 @@
                 android:startY="70"
                 android:endX="76"
                 android:endY="50">
-                <item android:offset="0.0" android:color="#C7962E" />
-                <item android:offset="0.5" android:color="#E5BC54" />
-                <item android:offset="1.0" android:color="#F7D87C" />
+                <item android:offset="0.0" android:color="#B88922" />
+                <item android:offset="0.5" android:color="#D4AF37" />
+                <item android:offset="1.0" android:color="#F7D36A" />
             </gradient>
         </aapt:attr>
     </path>
@@ -74,6 +74,6 @@
     <path
         android:pathData="M68.5,53.5L72.5,57.5"
         android:fillColor="#00000000"
-        android:strokeColor="#091E18"
+        android:strokeColor="#07382C"
         android:strokeWidth="1.4" />
 </vector>

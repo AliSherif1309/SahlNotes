@@ -4,18 +4,24 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Signature Sahl Seal Frame -->
     <path
         android:pathData="M37,19h34a18,18 0,0 1,18 18v34a18,18 0,0 1,-18 18h-34a18,18 0,0 1,-18 -18v-34a18,18 0,0 1,18 -18z"
         android:strokeWidth="2.4"
         android:strokeColor="#000000"
         android:strokeAlpha="0.55"
         android:fillColor="#00000000" />
-    <!-- Note card with two cutout lines -->
+    <!-- Top Signature Jewel Dot -->
+    <path
+        android:pathData="M54,16.8a2.2,2.2 0,1 1,0 4.4a2.2,2.2 0,1 1,0 -4.4z"
+        android:fillColor="#000000"
+        android:fillAlpha="0.72" />
+    <!-- Folded Note Page with Folded Corner Crease, 2 Cutout Lines & Pen Separation -->
     <path
         android:fillColor="#000000"
         android:fillType="evenOdd"
-        android:pathData="M39,31L57,31L69,43L69,50L57,62L54,72L64,69L69,64L69,72A4,4 0,0 1,65 76L39,76A4,4 0,0 1,35 72L35,35A4,4 0,0 1,39 31Z M42,46h17v3.2H42Z M42,54h12v3.2H42Z" />
-    <!-- Diagonal pen -->
+        android:pathData="M39,31L57,31L69,43L69,48.5L56.5,61L53.8,71.2L64,68.5L69,63.5L69,72A4,4 0,0 1,65 76L39,76A4,4 0,0 1,35 72L35,35A4,4 0,0 1,39 31Z M57,33.5V41A2,2 0,0 0,59 43H66.5Z M41.5,46.5h17v3H41.5Z M41.5,54.5h12v3H41.5Z" />
+    <!-- Sleek Diagonal Pen -->
     <path
         android:fillColor="#000000"
         android:pathData="M56.5,69.5L58.5,63.5L71.5,50.5A2.8,2.8 0,0 1,75.5 54.5L62.5,67.5Z" />

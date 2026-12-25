@@ -169,6 +169,17 @@ const STRINGS = {
     noLabelsYet: 'No labels yet',
     popoutTitle: 'Pop out sticky window',
     editedPrefix: 'Edited',
+    filterAll: 'All',
+    filterPinned: 'Pinned',
+    filterChecklists: 'Checklists',
+    filterReminders: 'Reminders',
+    filterLocked: 'Locked',
+    uncheckAll: 'Uncheck all',
+    markdownPreview: 'Markdown preview',
+    markdownEdit: 'Edit text',
+    lockedPreview: 'Locked note · Tap to open',
+    confirmOpenLocked: 'This note is locked on Android. Reveal it in this browser session?',
+    wikiNotFound: 'No note with that title found',
   },
   ar: {
     appName: 'سهل للملاحظات',
@@ -259,6 +270,17 @@ const STRINGS = {
     noLabelsYet: 'لا توجد تصنيفات بعد',
     popoutTitle: 'فتح في نافذة لاصقة عائمة',
     editedPrefix: 'آخر تعديل',
+    filterAll: 'الكل',
+    filterPinned: 'المثبّتة',
+    filterChecklists: 'القوائم',
+    filterReminders: 'التذكيرات',
+    filterLocked: 'المقفلة',
+    uncheckAll: 'إلغاء تحديد الكل',
+    markdownPreview: 'معاينة Markdown',
+    markdownEdit: 'تحرير النص',
+    lockedPreview: 'ملاحظة مقفلة · اضغط للفتح',
+    confirmOpenLocked: 'هذه الملاحظة مقفلة على أندرويد. هل تريد عرضها في هذه الجلسة؟',
+    wikiNotFound: 'لم يُعثر على ملاحظة بهذا العنوان',
   },
 };
 
@@ -305,9 +327,12 @@ function noteMatchesSearch(note, labelsMap, query) {
   const nq = normalizeArabicSearch(query);
   if (!nq) return true;
   const tokens = nq.split(' ').filter(Boolean);
-  const parts = [note.title || '', note.body || ''];
-  if (Array.isArray(note.checklistItems)) {
-    for (const item of note.checklistItems) parts.push(item.text || '');
+  const parts = [note.title || ''];
+  if (!note.isLocked) {
+    parts.push(note.body || '');
+    if (Array.isArray(note.checklistItems)) {
+      for (const item of note.checklistItems) parts.push(item.text || '');
+    }
   }
   if (Array.isArray(note.labelIds)) {
     for (const lid of note.labelIds) {
@@ -317,6 +342,109 @@ function noteMatchesSearch(note, labelsMap, query) {
   }
   const haystack = normalizeArabicSearch(parts.join(' '));
   return tokens.every((tok) => haystack.includes(tok));
+}
+
+function extractHashtags(note) {
+  const src = note.isLocked
+    ? note.title || ''
+    : [note.title || '', note.body || '', ...(note.checklistItems || []).map((i) => i.text || '')].join('\n');
+  const seen = new Map();
+  const re = /(?:^|[\s(\[{،؛])#([\p{L}\p{N}_-]{1,40})/gu;
+  let m;
+  while ((m = re.exec(src)) !== null) {
+    const raw = m[1].replace(/[-_]+$/, '');
+    const key = normalizeArabicSearch(raw);
+    if (key && !seen.has(key)) seen.set(key, raw);
+  }
+  return Array.from(seen.values());
+}
+
+function stripMarkdownPreview(text) {
+  if (!text) return '';
+  return String(text)
+    .split('\n')
+    .map((line) =>
+      line
+        .trim()
+        .replace(/^#{1,3}\s+/, '')
+        .replace(/\*\*(.+?)\*\*/g, '$1')
+        .replace(/__(.+?)__/g, '$1')
+        .replace(/~~(.+?)~~/g, '$1')
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/\[\[([^\[\]\r\n]+)\]\]/g, '$1'),
+    )
+    .join('\n');
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function renderInlineMarkdownHtml(raw) {
+  let s = escapeHtml(raw);
+  // Inline code first
+  s = s.replace(/`([^`\r\n]+)`/g, '<code class="md-code">$1</code>');
+  // Bold & italic & strikethrough
+  s = s.replace(/\*\*([^*\r\n]+?)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/__([^_\r\n]+?)__/g, '<strong>$1</strong>');
+  s = s.replace(/~~([^~\r\n]+?)~~/g, '<del>$1</del>');
+  s = s.replace(/\*([^*\r\n]+?)\*/g, '<em>$1</em>');
+  // [[Wiki Links]]
+  s = s.replace(/\[\[([^\[\]\r\n]{1,120})\]\]/g, (_, title) => {
+    const clean = title.trim();
+    return `<button type="button" class="md-wiki" data-wiki="${escapeHtml(clean)}">${clean}</button>`;
+  });
+  // URLs
+  s = s.replace(/(https?:\/\/[^\s<"]+)/gi, '<a class="md-link" href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+  // #Hashtags
+  s = s.replace(/(^|[\s(\[{،؛])#([\p{L}\p{N}_-]{1,40})/gu, (_, pre, tag) => {
+    const clean = tag.replace(/[-_]+$/, '');
+    return `${pre}<button type="button" class="md-tag" data-tag="${escapeHtml(clean)}">#${clean}</button>`;
+  });
+  return s;
+}
+
+function renderMarkdownHtml(body) {
+  const lines = String(body || '').split(/\r?\n/);
+  const parts = [];
+  for (const rawLine of lines) {
+    const tLine = rawLine.trim();
+    if (!tLine) {
+      parts.push('<div class="md-spacer"></div>');
+      continue;
+    }
+    const h = tLine.match(/^(#{1,3})\s+(.+)$/);
+    if (h) {
+      const lvl = h[1].length;
+      parts.push(`<div class="md-h md-h${lvl}">${renderInlineMarkdownHtml(h[2])}</div>`);
+      continue;
+    }
+    const task = tLine.match(/^[-*•]\s+\[([ xX])\]\s+(.+)$/);
+    if (task) {
+      const done = task[1].toLowerCase() === 'x';
+      parts.push(`<div class="md-bullet${done ? ' md-done' : ''}">${done ? '☑' : '☐'} ${renderInlineMarkdownHtml(task[2])}</div>`);
+      continue;
+    }
+    const bullet = tLine.match(/^[-*•]\s+(.+)$/);
+    if (bullet) {
+      parts.push(`<div class="md-bullet"><span class="md-dot">•</span><span>${renderInlineMarkdownHtml(bullet[1])}</span></div>`);
+      continue;
+    }
+    parts.push(`<p class="md-p">${renderInlineMarkdownHtml(rawLine)}</p>`);
+  }
+  return parts.join('');
+}
+
+function getChecklistProgress(items) {
+  const valid = (Array.isArray(items) ? items : []).filter((i) => String(i.text || '').trim().length > 0);
+  const total = valid.length;
+  const completed = valid.filter((i) => i.isChecked).length;
+  const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
+  return { completed, total, pct };
 }
 
 // ============================================================================
@@ -331,6 +459,7 @@ const state = {
   user: null,
   syncState: 'syncing',
   nav: 'notes', // 'notes' | 'pinned' | 'archive' | 'trash' | 'label:<id>'
+  smartFilter: 'all', // 'all' | 'pinned' | 'checklists' | 'reminders' | 'locked' | 'tag:<tag>'
   searchQuery: '',
   notes: new Map(), // id -> note
   labels: new Map(), // id -> label
@@ -343,6 +472,7 @@ const state = {
   qcDraftItems: [],
   // Editor state
   editingNoteId: null,
+  editorPreview: false,
   editorCompletedExpanded: true,
   editorSaveTimer: null,
   // Sticky Focus state
@@ -476,6 +606,7 @@ function normalizeNoteDoc(docId, raw = {}) {
     reminderAtMs: reminderMs,
     reminderRepeat,
     isPinnedToShade: !deleted && !isTrashed && !isArchived && !!raw.isPinnedToShade,
+    isLocked: !deleted && !!raw.isLocked,
     labelIds: deleted
       ? []
       : Array.from(new Set((Array.isArray(raw.labelIds) ? raw.labelIds : []).filter(Boolean))).sort(),
@@ -706,6 +837,7 @@ const els = {
   qcLabelSelect: $('qcLabelSelect'),
   qcClearBtn: $('qcClearBtn'),
   qcSaveBtn: $('qcSaveBtn'),
+  smartFilterStrip: $('smartFilterStrip'),
   trashBanner: $('trashBanner'),
   pinnedSection: $('pinnedSection'),
   pinnedGrid: $('pinnedGrid'),
@@ -719,12 +851,18 @@ const els = {
   editorBackdrop: $('editorBackdrop'),
   editorCard: $('editorCard'),
   editorTitle: $('editorTitle'),
+  editorPreviewBtn: $('editorPreviewBtn'),
   editorPinBtn: $('editorPinBtn'),
   editorPopoutBtn: $('editorPopoutBtn'),
   editorCloseBtn: $('editorCloseBtn'),
   editorBodyWrap: $('editorBodyWrap'),
   editorBody: $('editorBody'),
+  editorMarkdownPreview: $('editorMarkdownPreview'),
   editorChecklistWrap: $('editorChecklistWrap'),
+  editorChecklistHeader: $('editorChecklistHeader'),
+  editorChecklistProgressFill: $('editorChecklistProgressFill'),
+  editorChecklistProgressText: $('editorChecklistProgressText'),
+  editorUncheckAllBtn: $('editorUncheckAllBtn'),
   editorChecklistActive: $('editorChecklistActive'),
   editorChecklistAddInput: $('editorChecklistAddInput'),
   editorChecklistAddBtn: $('editorChecklistAddBtn'),
@@ -877,7 +1015,48 @@ function getActiveLabels() {
 function renderAll() {
   renderSidebarCountsAndLabels();
   renderQuickCaptureMeta();
+  renderSmartFilterStrip();
   renderNotesView();
+}
+
+function renderSmartFilterStrip() {
+  const show = state.nav === 'notes';
+  els.smartFilterStrip.classList.toggle('hidden', !show);
+  if (!show) return;
+  els.smartFilterStrip.innerHTML = '';
+
+  const chips = [
+    { id: 'all', label: t('filterAll') },
+    { id: 'pinned', label: t('filterPinned') },
+    { id: 'checklists', label: t('filterChecklists') },
+    { id: 'reminders', label: t('filterReminders') },
+    { id: 'locked', label: t('filterLocked') },
+  ];
+
+  if (state.smartFilter.startsWith('tag:')) {
+    const tag = state.smartFilter.slice(4);
+    const activeChip = document.createElement('button');
+    activeChip.type = 'button';
+    activeChip.className = 'smart-chip active';
+    activeChip.textContent = `#${tag} ×`;
+    activeChip.addEventListener('click', () => {
+      state.smartFilter = 'all';
+      renderAll();
+    });
+    els.smartFilterStrip.appendChild(activeChip);
+  }
+
+  for (const c of chips) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `smart-chip${state.smartFilter === c.id ? ' active' : ''}`;
+    btn.textContent = c.label;
+    btn.addEventListener('click', () => {
+      state.smartFilter = c.id;
+      renderAll();
+    });
+    els.smartFilterStrip.appendChild(btn);
+  }
 }
 
 function renderSidebarCountsAndLabels() {
@@ -995,6 +1174,14 @@ function renderNotesView() {
 
   if (state.nav === 'notes') {
     baseList = all.filter((n) => !n.isTrashed && !n.isArchived);
+    if (state.smartFilter === 'pinned') baseList = baseList.filter((n) => n.isPinned);
+    else if (state.smartFilter === 'checklists') baseList = baseList.filter((n) => n.type === 'CHECKLIST');
+    else if (state.smartFilter === 'reminders') baseList = baseList.filter((n) => !!n.reminderAtMs);
+    else if (state.smartFilter === 'locked') baseList = baseList.filter((n) => !!n.isLocked);
+    else if (state.smartFilter.startsWith('tag:')) {
+      const targetTag = normalizeArabicSearch(state.smartFilter.slice(4));
+      baseList = baseList.filter((n) => extractHashtags(n).some((tg) => normalizeArabicSearch(tg) === targetTag));
+    }
     title = t('navNotes');
   } else if (state.nav === 'pinned') {
     baseList = all.filter((n) => !n.isTrashed && !n.isArchived && n.isPinned);
@@ -1092,10 +1279,27 @@ function createNoteCard(note) {
     card.appendChild(header);
   }
 
-  // Body or Checklist
-  if (note.type === 'CHECKLIST') {
+  // Body or Checklist (or Locked placeholder)
+  if (note.isLocked) {
+    const lockedBox = document.createElement('div');
+    lockedBox.className = 'locked-card-placeholder';
+    lockedBox.textContent = t('lockedPreview');
+    card.appendChild(lockedBox);
+  } else if (note.type === 'CHECKLIST') {
     const listWrap = document.createElement('div');
     listWrap.className = 'note-card-checklist';
+    const progress = getChecklistProgress(note.checklistItems);
+    if (progress.total > 0) {
+      const progRow = document.createElement('div');
+      progRow.className = 'checklist-progress-row compact';
+      progRow.innerHTML = `
+        <div class="checklist-progress-track">
+          <div class="checklist-progress-fill${progress.pct === 100 ? ' complete' : ''}" style="width:${progress.pct}%"></div>
+        </div>
+        <span class="checklist-progress-text">${progress.completed}/${progress.total}</span>
+      `;
+      listWrap.appendChild(progRow);
+    }
     const ordered = orderChecklistItems(note.checklistItems);
     const activeItems = ordered.filter((i) => !i.isChecked);
     const doneItems = ordered.filter((i) => i.isChecked);
@@ -1127,22 +1331,37 @@ function createNoteCard(note) {
     const p = document.createElement('p');
     p.className = 'note-card-body';
     p.dir = 'auto';
-    p.textContent = note.body;
+    p.textContent = stripMarkdownPreview(note.body);
     card.appendChild(p);
   }
 
-  // Chips (Reminder + Labels)
+  // Chips (Reminder + #Hashtags + Labels)
   const validLabels = note.labelIds
     .map((id) => state.labels.get(id))
     .filter((l) => l && !l.deleted);
-  if (note.reminderAtMs || validLabels.length > 0) {
+  const hashtags = extractHashtags(note);
+  if (note.reminderAtMs || validLabels.length > 0 || hashtags.length > 0) {
     const chips = document.createElement('div');
     chips.className = 'note-card-chips';
     if (note.reminderAtMs && !note.isTrashed && !note.isArchived) {
       const rChip = document.createElement('span');
       rChip.className = 'note-chip reminder-chip';
-      rChip.textContent = `⏰ ${formatShortDateTime(note.reminderAtMs)}`;
+      rChip.textContent = formatShortDateTime(note.reminderAtMs);
       chips.appendChild(rChip);
+    }
+    for (const tag of hashtags.slice(0, 3)) {
+      const hChip = document.createElement('button');
+      hChip.type = 'button';
+      hChip.className = 'note-chip hashtag-chip';
+      hChip.dir = 'auto';
+      hChip.textContent = `#${tag}`;
+      hChip.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.nav = 'notes';
+        state.smartFilter = `tag:${tag}`;
+        renderAll();
+      });
+      chips.appendChild(hChip);
     }
     for (const lbl of validLabels.slice(0, 4)) {
       const lChip = document.createElement('span');
@@ -1398,7 +1617,9 @@ async function emptyTrash() {
 function openNoteEditor(noteId) {
   const note = state.notes.get(noteId);
   if (!note || note.deleted) return;
+  if (note.isLocked && !confirm(t('confirmOpenLocked'))) return;
   state.editingNoteId = noteId;
+  state.editorPreview = false;
   state.editorCompletedExpanded = true;
   els.editorModal.classList.remove('hidden');
   populateEditor(note);
@@ -1445,9 +1666,20 @@ function populateEditor(note) {
   els.editorPopoutBtn.classList.toggle('hidden', note.isTrashed);
 
   const isList = note.type === 'CHECKLIST';
+  els.editorPreviewBtn.classList.toggle('hidden', isList);
+  els.editorPreviewBtn.setAttribute('aria-pressed', state.editorPreview ? 'true' : 'false');
+  els.editorPreviewBtn.title = state.editorPreview ? t('markdownEdit') : t('markdownPreview');
   els.editorBodyWrap.classList.toggle('hidden', isList);
   els.editorChecklistWrap.classList.toggle('hidden', !isList);
-  if (isList) renderEditorChecklist(note);
+  if (isList) {
+    renderEditorChecklist(note);
+  } else {
+    els.editorBody.classList.toggle('hidden', state.editorPreview);
+    els.editorMarkdownPreview.classList.toggle('hidden', !state.editorPreview);
+    if (state.editorPreview) {
+      els.editorMarkdownPreview.innerHTML = renderMarkdownHtml(els.editorBody.value);
+    }
+  }
 
   els.editorConvertBtn.textContent = isList ? t('convertToText') : t('convertToChecklist');
   els.editorConvertBtn.classList.toggle('hidden', note.isTrashed);
@@ -1485,6 +1717,15 @@ function renderEditorChecklist(note) {
   const ordered = orderChecklistItems(note.checklistItems);
   const active = ordered.filter((i) => !i.isChecked);
   const completed = ordered.filter((i) => i.isChecked);
+  const progress = getChecklistProgress(ordered);
+
+  els.editorChecklistHeader.classList.toggle('hidden', progress.total === 0);
+  if (progress.total > 0) {
+    els.editorChecklistProgressFill.style.width = `${progress.pct}%`;
+    els.editorChecklistProgressFill.classList.toggle('complete', progress.pct === 100);
+    els.editorChecklistProgressText.textContent = `${progress.completed}/${progress.total}`;
+    els.editorUncheckAllBtn.classList.toggle('hidden', note.isTrashed || progress.completed === 0);
+  }
 
   els.editorChecklistActive.innerHTML = '';
   for (const item of active) {
@@ -1876,11 +2117,12 @@ async function checkDueReminders() {
     if (note.deleted || note.isTrashed || note.isArchived || !note.reminderAtMs) continue;
     if (note.reminderAtMs <= now) {
       const title = note.title || t('untitled');
-      const body =
-        note.type === 'CHECKLIST'
+      const body = note.isLocked
+        ? t('lockedPreview')
+        : note.type === 'CHECKLIST'
           ? note.checklistItems
               .slice(0, 3)
-              .map((i) => `${i.isChecked ? '☑' : '☐'} ${i.text}`)
+              .map((i) => `${i.isChecked ? '[x]' : '[ ]'} ${i.text}`)
               .join('\n')
           : (note.body || '').slice(0, 160);
 
@@ -2134,6 +2376,56 @@ function bindEvents() {
   els.editorCloseBtn.addEventListener('click', closeNoteEditor);
   els.editorTitle.addEventListener('input', scheduleEditorSave);
   els.editorBody.addEventListener('input', scheduleEditorSave);
+
+  els.editorPreviewBtn.addEventListener('click', () => {
+    if (!state.editingNoteId) return;
+    flushEditorChanges();
+    state.editorPreview = !state.editorPreview;
+    populateEditor(state.notes.get(state.editingNoteId));
+  });
+
+  els.editorMarkdownPreview.addEventListener('click', (e) => {
+    const tagBtn = e.target.closest('.md-tag');
+    if (tagBtn) {
+      const tag = tagBtn.dataset.tag;
+      if (tag) {
+        closeNoteEditor();
+        state.nav = 'notes';
+        state.smartFilter = `tag:${tag}`;
+        renderAll();
+      }
+      return;
+    }
+    const wikiBtn = e.target.closest('.md-wiki');
+    if (wikiBtn) {
+      const targetTitle = normalizeArabicSearch(wikiBtn.dataset.wiki || '');
+      if (!targetTitle) return;
+      const match = Array.from(state.notes.values()).find(
+        (n) =>
+          !n.deleted &&
+          !n.isTrashed &&
+          n.id !== state.editingNoteId &&
+          normalizeArabicSearch(n.title || '') === targetTitle,
+      );
+      if (match) {
+        openNoteEditor(match.id);
+      } else {
+        showToast(t('wikiNotFound'));
+      }
+    }
+  });
+
+  els.editorUncheckAllBtn.addEventListener('click', async () => {
+    if (!state.editingNoteId) return;
+    const note = state.notes.get(state.editingNoteId);
+    if (!note || note.isTrashed) return;
+    const now = Date.now();
+    const resetItems = orderChecklistItems(
+      note.checklistItems.map((it) => (it.isChecked ? { ...it, isChecked: false, updatedAtMs: now } : it)),
+    );
+    await persistNote({ ...note, checklistItems: resetItems, updatedAtMs: now });
+    renderEditorChecklist(state.notes.get(note.id));
+  });
 
   els.editorPinBtn.addEventListener('click', async () => {
     if (!state.editingNoteId) return;

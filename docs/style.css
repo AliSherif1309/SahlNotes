@@ -1555,3 +1555,175 @@ button {
     display: none;
   }
 }
+
+/* ==========================================================================
+   v0.4.0 Smart Filter Chips, Checklist Progress, Markdown Preview & Lock
+   ========================================================================== */
+
+.smart-filter-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 22px 8px;
+  max-width: 1004px;
+  margin: 0 auto;
+  width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.smart-filter-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.smart-chip {
+  flex-shrink: 0;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--emerald-border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+.smart-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.smart-chip.active {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--text-on-gold);
+}
+
+.checklist-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.checklist-progress-row.compact {
+  margin-bottom: 6px;
+}
+.checklist-progress-track {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(9, 30, 24, 0.65);
+  overflow: hidden;
+}
+.checklist-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--gold);
+  transition: width 0.2s ease, background 0.2s ease;
+}
+.checklist-progress-fill.complete {
+  background: var(--mint);
+}
+.checklist-progress-text {
+  font-size: 0.73rem;
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.editor-checklist-header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.chip-btn.gold-chip {
+  align-self: flex-start;
+  color: var(--gold);
+  border-color: var(--border-strong);
+  background: var(--gold-soft);
+}
+
+.note-chip.hashtag-chip {
+  color: var(--mint);
+  border-color: rgba(31, 209, 153, 0.4);
+  background: rgba(9, 30, 24, 0.58);
+  cursor: pointer;
+}
+.note-chip.hashtag-chip:hover {
+  background: var(--mint-soft);
+}
+
+.locked-card-placeholder {
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(9, 30, 24, 0.55);
+  color: var(--gold);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.markdown-preview {
+  min-height: 170px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(9, 30, 24, 0.35);
+  line-height: 1.65;
+  font-size: 0.94rem;
+}
+.md-h {
+  font-weight: 800;
+  color: var(--gold);
+  margin: 4px 0 6px;
+}
+.md-h1 { font-size: 1.24rem; }
+.md-h2 { font-size: 1.08rem; }
+.md-h3 { font-size: 0.98rem; }
+.md-p {
+  margin: 0 0 6px;
+}
+.md-spacer {
+  height: 8px;
+}
+.md-bullet {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.md-bullet.md-done {
+  color: var(--text-subtle);
+  text-decoration: line-through;
+}
+.md-dot {
+  color: var(--gold);
+  font-weight: 800;
+}
+.md-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85em;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--mint);
+}
+.md-link {
+  color: var(--mint);
+  text-decoration: underline;
+}
+.md-tag {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--gold);
+  font-weight: 700;
+}
+.md-tag:hover {
+  text-decoration: underline;
+}
+.md-wiki {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--mint);
+  font-weight: 700;
+  text-decoration: underline;
+}

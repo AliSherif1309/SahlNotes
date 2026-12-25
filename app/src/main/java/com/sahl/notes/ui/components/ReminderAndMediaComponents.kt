@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
@@ -684,6 +686,8 @@ fun LocalImageThumbnail(
 fun FullScreenImageViewer(
     attachment: NoteAttachmentEntity,
     canDelete: Boolean,
+    isExtracting: Boolean = false,
+    onExtractText: (() -> Unit)? = null,
     onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -764,22 +768,64 @@ fun FullScreenImageViewer(
                         )
                     }
                 }
-                if (canDelete) {
-                    Surface(
-                        shape = CircleShape,
-                        color = EmeraldSurface.copy(alpha = 0.85f)
-                    ) {
-                        IconButton(
-                            onClick = {
-                                onDelete()
-                                onDismiss()
-                            }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (onExtractText != null) {
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = GoldAccent,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(22.dp))
+                                .clickable(enabled = !isExtracting) { onExtractText() }
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Delete,
-                                contentDescription = stringResource(R.string.delete_attachment),
-                                tint = DangerRed
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (isExtracting) {
+                                    CircularProgressIndicator(
+                                        color = EmeraldBackground,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DocumentScanner,
+                                        contentDescription = null,
+                                        tint = EmeraldBackground,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(
+                                        if (isExtracting) R.string.ocr_extracting else R.string.ocr_extract_text
+                                    ),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = EmeraldBackground
+                                )
+                            }
+                        }
+                    }
+                    if (canDelete) {
+                        Surface(
+                            shape = CircleShape,
+                            color = EmeraldSurface.copy(alpha = 0.85f)
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    onDelete()
+                                    onDismiss()
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Delete,
+                                    contentDescription = stringResource(R.string.delete_attachment),
+                                    tint = DangerRed
+                                )
+                            }
                         }
                     }
                 }

@@ -56,6 +56,7 @@ object CloudSyncEngine {
         val reminderAtMs: Long? = null,
         val reminderRepeat: ReminderRepeat = ReminderRepeat.NONE,
         val isPinnedToShade: Boolean = false,
+        val isLocked: Boolean = false,
         val labelIds: List<String> = emptyList(),
         val checklistItems: List<RemoteChecklistItem> = emptyList()
     )
@@ -119,6 +120,7 @@ object CloudSyncEngine {
                 note.reminderRepeat.name
             },
             "isPinnedToShade" to (!note.deleted && !note.isTrashed && !note.isArchived && note.isPinnedToShade),
+            "isLocked" to (!note.deleted && note.isLocked),
             "labelIds" to cleanLabelIds,
             "checklistItems" to orderedItems
         )
@@ -174,6 +176,7 @@ object CloudSyncEngine {
             ReminderRepeat.fromString(data["reminderRepeat"] as? String)
         }
         val isPinnedToShade = !deleted && !isTrashed && !isArchived && ((data["isPinnedToShade"] as? Boolean) ?: false)
+        val isLocked = !deleted && ((data["isLocked"] as? Boolean) ?: false)
 
         val labelIds = (data["labelIds"] as? List<*>)
             .orEmpty()
@@ -214,6 +217,7 @@ object CloudSyncEngine {
             reminderAtMs = reminderAtMs,
             reminderRepeat = reminderRepeat,
             isPinnedToShade = isPinnedToShade,
+            isLocked = isLocked,
             labelIds = if (deleted) emptyList() else labelIds,
             checklistItems = if (deleted) emptyList() else checklistItems
         )
@@ -394,7 +398,8 @@ object CloudSyncEngine {
             } else {
                 remote.reminderRepeat
             },
-            isPinnedToShade = !remote.deleted && !remote.isTrashed && !remote.isArchived && remote.isPinnedToShade
+            isPinnedToShade = !remote.deleted && !remote.isTrashed && !remote.isArchived && remote.isPinnedToShade,
+            isLocked = !remote.deleted && remote.isLocked
         )
         val items = if (remote.deleted || remote.type != NoteType.CHECKLIST) {
             emptyList()
