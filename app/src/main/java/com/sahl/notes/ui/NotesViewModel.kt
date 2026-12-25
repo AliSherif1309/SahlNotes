@@ -1,0 +1,513 @@
+package com.sahl.notes.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.sahl.notes.BuildConfig
+import com.sahl.notes.data.AppLanguage
+import com.sahl.notes.data.AppPrefs
+import com.sahl.notes.data.BackupExportResult
+import com.sahl.notes.data.BackupImportResult
+import com.sahl.notes.data.ChecklistItemEntity
+import com.sahl.notes.data.LabelEntity
+import com.sahl.notes.data.NoteColor
+import com.sahl.notes.data.NoteEntity
+import com.sahl.notes.data.NoteType
+import com.sahl.notes.data.NoteWithDetails
+import com.sahl.notes.data.SahlNotesRepository
+import com.sahl.notes.data.Updater
+import com.sahl.notes.domain.ArabicSearchNormalizer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class NavDestination {
+    NOTES,
+    ARCHIVE,
+    TRASH
+}
+
+sealed class NotesFilter {
+    data object All : NotesFilter()
+    data object Pinned : NotesFilter()
+    data class Label(val labelId: String) : NotesFilter()
+}
+
+sealed class ScreenRoute {
+    data object Home : ScreenRoute()
+    data class Editor(val noteId: String, val isNewlyCreated: Boolean = false) : ScreenRoute()
+    data object Labels : ScreenRoute()
+    data object Settings : ScreenRoute()
+}
+
+sealed class UndoAction {
+    data class RestoreTrashed(
+        val noteId: String,
+        val wasPinned: Boolean,
+        val wasArchived: Boolean
+    ) : UndoAction()
+
+    data class Unarchive(
+        val noteId: String,
+        val wasPinned: Boolean
+    ) : UndoAction()
+}
+
+data class SnackbarNotice(
+    val messageRes: Int,
+    val undoAction: UndoAction? = null,
+    val durationMs: Long = 5000L
+)
+
+sealed class UpdaterUiState {
+    data object Idle : UpdaterUiState()
+    data object Checking : UpdaterUiState()
+    data class UpToDate(val version: String) : UpdaterUiState()
+    data class UpdateAvailable(val release: Updater.Release) : UpdaterUiState()
+    data class Failed(val reason: String) : UpdaterUiState()
+}
+
+data class HomeUiState(
+    val destination: NavDestination = NavDestination.NOTES,
+    val filter: NotesFilter = NotesFilter.All,
+    val searchQuery: String = "",
+    val isGridView: Boolean = true,
+    val gentleRemembranceEnabled: Boolean = true,
+    val labels: List<LabelEntity> = emptyList(),
+    val pinnedNotes: List<NoteWithDetails> = emptyList(),
+    val otherNotes: List<NoteWithDetails> = emptyList(),
+    val allDisplayedNotes: List<NoteWithDetails> = emptyList(),
+    val totalActiveNoteCount: Int = 0
+)
+
+class NotesViewModel(
+    application: Application,
+    private val repository: SahlNotesRepository
+) : AndroidViewModel(application) {
+
+    private val _destination = MutableStateFlow(NavDestination.NOTES)
+    private val _filter = MutableStateFlow<NotesFilter>(NotesFilter.All)
+    private val _searchQuery = MutableStateFlow("")
+    private val _isGridView = MutableStateFlow(AppPrefs.isGridView(application))
+    private val _gentleRemembrance = MutableStateFlow(AppPrefs.isGentleRemembranceEnabled(application))
+    private val _language = MutableStateFlow(AppPrefs.getLanguage(application))
+    private val _screen = MutableStateFlow<ScreenRoute>(ScreenRoute.Home)
+    private val _updaterState = MutableStateFlow<UpdaterUiState>(UpdaterUiState.Idle)
+    private val _snackbarEvents = Channel<SnackbarNotice>(Channel.BUFFERED)
+
+    val screen: StateFlow<ScreenRoute> = _screen.asStateFlow()
+    val language: StateFlow<AppLanguage> = _language.asStateFlow()
+    val gentleRemembranceEnabled: StateFlow<Boolean> = _gentleRemembrance.asStateFlow()
+    val updaterState: StateFlow<UpdaterUiState> = _updaterState.asStateFlow()
+    val snackbarEvents: Flow<SnackbarNotice> = _snackbarEvents.receiveAsFlow()
+
+    val labels: StateFlow<List<LabelEntity>> = repository.observeLabels()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private data class NavParams(
+        val destination: NavDestination,
+        val filter: NotesFilter,
+        val query: String,
+        val isGrid: Boolean,
+        val gentleRemembrance: Boolean
+    )
+
+    private val navParamsFlow = combine(
+        _destination,
+        _filter,
+        _searchQuery,
+        _isGridView,
+        _gentleRemembrance
+    ) { dest, filter, query, isGrid, gentle ->
+        NavParams(dest, filter, query, isGrid, gentle)
+    }
+
+    val homeState: StateFlow<HomeUiState> = combine(
+        repository.observeActiveNotes(),
+        repository.observeArchivedNotes(),
+        repository.observeTrashedNotes(),
+        labels,
+        navParamsFlow
+    ) { active, archived, trashed, allLabels, params ->
+        val validFilter = when (val f = params.filter) {
+            is NotesFilter.Label -> if (allLabels.any { it.id == f.labelId }) f else NotesFilter.All
+            else -> f
+        }
+
+        val source = when (params.destination) {
+            NavDestination.NOTES -> active
+            NavDestination.ARCHIVE -> archived
+            NavDestination.TRASH -> trashed
+        }
+
+        val filteredByChip = if (params.destination == NavDestination.NOTES) {
+            when (validFilter) {
+                NotesFilter.All -> source
+                NotesFilter.Pinned -> source.filter { it.note.isPinned }
+                is NotesFilter.Label -> source.filter { note ->
+                    note.activeLabels.any { it.id == validFilter.labelId }
+                }
+            }
+        } else {
+            source
+        }
+
+        val searched = if (params.query.isBlank()) {
+            filteredByChip
+        } else {
+            filteredByChip.filter { ArabicSearchNormalizer.matchesNote(it, params.query) }
+        }
+
+        val pinned = if (params.destination == NavDestination.NOTES && validFilter != NotesFilter.Pinned) {
+            searched.filter { it.note.isPinned }
+        } else {
+            emptyList()
+        }
+        val others = if (params.destination == NavDestination.NOTES && validFilter != NotesFilter.Pinned) {
+            searched.filter { !it.note.isPinned }
+        } else {
+            searched
+        }
+
+        HomeUiState(
+            destination = params.destination,
+            filter = validFilter,
+            searchQuery = params.query,
+            isGridView = params.isGrid,
+            gentleRemembranceEnabled = params.gentleRemembrance,
+            labels = allLabels,
+            pinnedNotes = pinned,
+            otherNotes = others,
+            allDisplayedNotes = searched,
+            totalActiveNoteCount = active.size
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
+
+    fun observeNote(noteId: String): Flow<NoteWithDetails?> = repository.observeNoteById(noteId)
+
+    fun selectDestination(destination: NavDestination) {
+        _destination.value = destination
+        if (destination != NavDestination.NOTES) {
+            _filter.value = NotesFilter.All
+        }
+        if (destination == NavDestination.TRASH) {
+            viewModelScope.launch(Dispatchers.IO) {
+                repository.purgeExpiredTrash()
+            }
+        }
+        _screen.value = ScreenRoute.Home
+    }
+
+    fun selectFilter(filter: NotesFilter) {
+        _destination.value = NavDestination.NOTES
+        _filter.value = filter
+        _screen.value = ScreenRoute.Home
+    }
+
+    fun updateSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun toggleGridView() {
+        val next = !_isGridView.value
+        _isGridView.value = next
+        AppPrefs.setGridView(getApplication(), next)
+    }
+
+    fun setGentleRemembrance(enabled: Boolean) {
+        _gentleRemembrance.value = enabled
+        AppPrefs.setGentleRemembranceEnabled(getApplication(), enabled)
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        _language.value = language
+        AppPrefs.setLanguage(getApplication(), language)
+    }
+
+    fun openLabelsScreen() {
+        _screen.value = ScreenRoute.Labels
+    }
+
+    fun openSettingsScreen() {
+        _screen.value = ScreenRoute.Settings
+    }
+
+    fun returnHome() {
+        _screen.value = ScreenRoute.Home
+    }
+
+    fun openNote(noteId: String) {
+        _screen.value = ScreenRoute.Editor(noteId = noteId, isNewlyCreated = false)
+    }
+
+    fun createAndOpenNote(type: NoteType) {
+        viewModelScope.launch {
+            val currentFilter = _filter.value
+            val initialLabels = if (_destination.value == NavDestination.NOTES && currentFilter is NotesFilter.Label) {
+                setOf(currentFilter.labelId)
+            } else {
+                emptySet()
+            }
+            val initialPinned = _destination.value == NavDestination.NOTES && currentFilter == NotesFilter.Pinned
+            val created = withContext(Dispatchers.IO) {
+                repository.createNote(
+                    type = type,
+                    initialLabelIds = initialLabels,
+                    initialPinned = initialPinned
+                )
+            }
+            _screen.value = ScreenRoute.Editor(noteId = created.id, isNewlyCreated = true)
+        }
+    }
+
+    fun createFromSharedText(title: String, body: String) {
+        viewModelScope.launch {
+            val created = withContext(Dispatchers.IO) {
+                repository.createNote(
+                    type = NoteType.TEXT,
+                    initialTitle = title.trim(),
+                    initialBody = body.trim()
+                )
+            }
+            _destination.value = NavDestination.NOTES
+            _filter.value = NotesFilter.All
+            _screen.value = ScreenRoute.Editor(noteId = created.id, isNewlyCreated = false)
+        }
+    }
+
+    fun closeEditor(noteId: String, isNewlyCreated: Boolean) {
+        _screen.value = ScreenRoute.Home
+        if (isNewlyCreated) {
+            viewModelScope.launch(Dispatchers.IO) {
+                repository.deleteEmptyNoteIfUnused(noteId)
+            }
+        }
+    }
+
+    fun saveDraft(
+        noteId: String,
+        title: String,
+        body: String,
+        type: NoteType,
+        colorKey: String,
+        isPinned: Boolean,
+        isArchived: Boolean,
+        checklistItems: List<ChecklistItemEntity>
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveNoteDraft(
+                noteId = noteId,
+                title = title,
+                body = body,
+                type = type,
+                colorKey = colorKey,
+                isPinned = isPinned,
+                isArchived = isArchived,
+                checklistItems = checklistItems
+            )
+        }
+    }
+
+    fun togglePin(noteId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.togglePin(noteId)
+        }
+    }
+
+    fun setColor(noteId: String, color: NoteColor) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.setColor(noteId, color)
+        }
+    }
+
+    fun toggleArchive(note: NoteEntity, closeEditorIfOpen: Boolean = false) {
+        viewModelScope.launch {
+            val nextArchived = !note.isArchived
+            withContext(Dispatchers.IO) {
+                repository.setArchived(note.id, nextArchived)
+            }
+            if (closeEditorIfOpen) {
+                _screen.value = ScreenRoute.Home
+            }
+            if (nextArchived) {
+                _snackbarEvents.send(
+                    SnackbarNotice(
+                        messageRes = com.sahl.notes.R.string.snackbar_archived,
+                        undoAction = UndoAction.Unarchive(note.id, note.isPinned),
+                        durationMs = 5000L
+                    )
+                )
+            } else {
+                _snackbarEvents.send(
+                    SnackbarNotice(
+                        messageRes = com.sahl.notes.R.string.snackbar_unarchived,
+                        undoAction = null,
+                        durationMs = 3000L
+                    )
+                )
+            }
+        }
+    }
+
+    fun moveToTrash(noteId: String, closeEditorIfOpen: Boolean = false) {
+        viewModelScope.launch {
+            val previous = withContext(Dispatchers.IO) {
+                repository.moveToTrash(noteId)
+            }
+            if (closeEditorIfOpen) {
+                _screen.value = ScreenRoute.Home
+            }
+            if (previous != null) {
+                _snackbarEvents.send(
+                    SnackbarNotice(
+                        messageRes = com.sahl.notes.R.string.snackbar_moved_to_trash,
+                        undoAction = UndoAction.RestoreTrashed(
+                            noteId = previous.id,
+                            wasPinned = previous.isPinned,
+                            wasArchived = previous.isArchived
+                        ),
+                        durationMs = 5000L
+                    )
+                )
+            }
+        }
+    }
+
+    fun performUndo(action: UndoAction) {
+        viewModelScope.launch(Dispatchers.IO) {
+            when (action) {
+                is UndoAction.RestoreTrashed -> {
+                    repository.restoreFromTrash(
+                        noteId = action.noteId,
+                        restorePinned = action.wasPinned,
+                        restoreArchived = action.wasArchived
+                    )
+                }
+                is UndoAction.Unarchive -> {
+                    repository.setArchived(action.noteId, archived = false)
+                    if (action.wasPinned) {
+                        repository.togglePin(action.noteId)
+                    }
+                }
+            }
+        }
+    }
+
+    fun restoreFromTrash(noteId: String, closeEditorIfOpen: Boolean = false) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                repository.restoreFromTrash(noteId)
+            }
+            if (closeEditorIfOpen) {
+                _screen.value = ScreenRoute.Home
+            }
+            _snackbarEvents.send(
+                SnackbarNotice(
+                    messageRes = com.sahl.notes.R.string.snackbar_restored,
+                    durationMs = 3000L
+                )
+            )
+        }
+    }
+
+    fun deleteForever(noteId: String, closeEditorIfOpen: Boolean = false) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                repository.deleteForever(noteId)
+            }
+            if (closeEditorIfOpen) {
+                _screen.value = ScreenRoute.Home
+            }
+            _snackbarEvents.send(
+                SnackbarNotice(
+                    messageRes = com.sahl.notes.R.string.snackbar_deleted_forever,
+                    durationMs = 3000L
+                )
+            )
+        }
+    }
+
+    fun emptyTrash() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                repository.emptyTrash()
+            }
+            _snackbarEvents.send(
+                SnackbarNotice(
+                    messageRes = com.sahl.notes.R.string.snackbar_trash_emptied,
+                    durationMs = 3000L
+                )
+            )
+        }
+    }
+
+    fun createLabel(name: String, attachToNoteId: String? = null) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val created = repository.createLabel(name) ?: return@launch
+            if (attachToNoteId != null) {
+                repository.setNoteLabelAttached(attachToNoteId, created.id, attached = true)
+            }
+        }
+    }
+
+    fun renameLabel(labelId: String, newName: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.renameLabel(labelId, newName)
+        }
+    }
+
+    fun deleteLabel(labelId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.deleteLabel(labelId)
+        }
+    }
+
+    fun toggleNoteLabel(noteId: String, labelId: String, attached: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.setNoteLabelAttached(noteId, labelId, attached)
+        }
+    }
+
+    suspend fun exportBackupJson(): BackupExportResult = withContext(Dispatchers.IO) {
+        repository.exportBackupJson()
+    }
+
+    suspend fun importBackupJson(rawJson: String): BackupImportResult = withContext(Dispatchers.IO) {
+        repository.importBackupJson(rawJson)
+    }
+
+    fun checkForUpdates() {
+        if (_updaterState.value is UpdaterUiState.Checking) return
+        _updaterState.value = UpdaterUiState.Checking
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                Updater.checkForUpdate(BuildConfig.VERSION_NAME)
+            }
+            _updaterState.value = when (result) {
+                is Updater.CheckResult.UpdateAvailable -> UpdaterUiState.UpdateAvailable(result.release)
+                is Updater.CheckResult.UpToDate -> UpdaterUiState.UpToDate(result.currentVersion)
+                is Updater.CheckResult.Failed -> UpdaterUiState.Failed(result.reason)
+            }
+        }
+    }
+
+    class Factory(
+        private val application: Application,
+        private val repository: SahlNotesRepository
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            NotesViewModel(application, repository) as T
+    }
+}

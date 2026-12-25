@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Signature Sahl Gold Inner Seal Rim -->
+    <path
+        android:pathData="M37,19h34a18,18 0,0 1,18 18v34a18,18 0,0 1,-18 18h-34a18,18 0,0 1,-18 -18v-34a18,18 0,0 1,18 -18z"
+        android:strokeWidth="2.4"
+        android:strokeAlpha="0.92"
+        android:fillColor="#00000000">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="19"
+                android:startY="19"
+                android:endX="89"
+                android:endY="89">
+                <item android:offset="0.0" android:color="#F7D36A" />
+                <item android:offset="0.5" android:color="#E5BC54" />
+                <item android:offset="1.0" android:color="#B88922" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Top Signature Jewel Dot -->
+    <path
+        android:pathData="M54,16.8a2.2,2.2 0,1 1,0 4.4a2.2,2.2 0,1 1,0 -4.4z"
+        android:fillColor="#E5BC54" />
+
+    <!-- Crisp Pearl-White Rounded Note Card with Folded Top-Right Corner -->
+    <path
+        android:pathData="M39,31L57,31L69,43L69,72A4,4 0,0 1,65 76L39,76A4,4 0,0 1,35 72L35,35A4,4 0,0 1,39 31Z"
+        android:fillColor="#FFF8E7" />
+    <!-- Folded Corner Flap -->
+    <path
+        android:pathData="M57,31L57,39A4,4 0,0 0,61 43L69,43Z"
+        android:fillColor="#DDD1B4" />
+
+    <!-- Two Clean Note Lines -->
+    <path
+        android:pathData="M42,48L59,48M42,56L54,56"
+        android:fillColor="#00000000"
+        android:strokeColor="#0E2A22"
+        android:strokeWidth="2.7"
+        android:strokeLineCap="round" />
+
+    <!-- Subtle Emerald Cutout Backing for Pen Separation -->
+    <path
+        android:pathData="M55.5,70.5L57.8,62.4L71.2,49.0A3.4,3.4 0,0 1,76.0 53.8L62.6,67.2Z"
+        android:fillColor="#091E18"
+        android:strokeColor="#091E18"
+        android:strokeWidth="2.4"
+        android:strokeLineJoin="round" />
+
+    <!-- Sleek Sahl Gold Pen Accent -->
+    <path
+        android:pathData="M56.5,69.5L58.5,63.5L71.5,50.5A2.8,2.8 0,0 1,75.5 54.5L62.5,67.5Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="56"
+                android:startY="70"
+                android:endX="76"
+                android:endY="50">
+                <item android:offset="0.0" android:color="#C7962E" />
+                <item android:offset="0.5" android:color="#E5BC54" />
+                <item android:offset="1.0" android:color="#F7D87C" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Pen Collar Accent Line -->
+    <path
+        android:pathData="M68.5,53.5L72.5,57.5"
+        android:fillColor="#00000000"
+        android:strokeColor="#091E18"
+        android:strokeWidth="1.4" />
+</vector>

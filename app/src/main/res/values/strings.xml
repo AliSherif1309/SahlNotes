@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SahlNotes</string>
+    <string name="union_short_label">Notes</string>
+    <string name="share_save_to_notes">Save to SahlNotes</string>
+
+    <!-- Navigation & Sections -->
+    <string name="nav_notes">Notes</string>
+    <string name="nav_labels">Labels</string>
+    <string name="nav_archive">Archive</string>
+    <string name="nav_trash">Trash</string>
+    <string name="nav_settings">Settings</string>
+    <string name="drawer_tagline">Offline-first notes &amp; checklists</string>
+    <string name="menu_open">Open navigation</string>
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+
+    <!-- Search & Filters -->
+    <string name="search_placeholder">Search notes, checklists, labels…</string>
+    <string name="search_clear">Clear search</string>
+    <string name="filter_all">All</string>
+    <string name="filter_pinned">Pinned</string>
+    <string name="section_pinned">Pinned</string>
+    <string name="section_others">Others</string>
+    <string name="toggle_grid">Switch to grid view</string>
+    <string name="toggle_list">Switch to list view</string>
+
+    <!-- Quick Create -->
+    <string name="new_note">New Note</string>
+    <string name="new_checklist">New Checklist</string>
+
+    <!-- Empty States & Gentle Remembrance -->
+    <string name="gentle_remembrance_line">Preserve beneficial knowledge by writing it down</string>
+    <string name="empty_notes_neutral">No notes yet</string>
+    <string name="empty_notes_hint">Tap New Note or New Checklist to get started.</string>
+    <string name="empty_pinned">No pinned notes</string>
+    <string name="empty_label">No notes with this label</string>
+    <string name="empty_search">No matching notes</string>
+    <string name="empty_search_hint">Try a different word or check another filter.</string>
+    <string name="empty_archive">Archive is empty</string>
+    <string name="empty_archive_hint">Archived notes stay safe here out of your main view.</string>
+    <string name="empty_trash">Trash is empty</string>
+    <string name="empty_trash_hint">Deleted notes stay in Trash for 30 days before permanent removal.</string>
+
+    <!-- Trash -->
+    <string name="trash_notice">Notes in Trash are automatically deleted after 30 days.</string>
+    <string name="empty_trash_action">Empty Trash</string>
+    <string name="empty_trash_confirm_title">Empty Trash?</string>
+    <string name="empty_trash_confirm_body">All notes in Trash will be permanently deleted. This cannot be undone.</string>
+    <string name="restore">Restore</string>
+    <string name="delete_forever">Delete Forever</string>
+    <string name="delete_forever_confirm_title">Delete note permanently?</string>
+    <string name="delete_forever_confirm_body">This note cannot be recovered after permanent deletion.</string>
+    <string name="trash_days_left">%1$d days left</string>
+    <string name="trash_day_left">1 day left</string>
+    <string name="trash_expiring_today">Expiring today</string>
+    <string name="trash_readonly_banner">Note is in Trash. Restore it to edit.</string>
+
+    <!-- Note Editor & Actions -->
+    <string name="title_placeholder">Title</string>
+    <string name="body_placeholder">Start writing…</string>
+    <string name="checklist_add_item">Add item</string>
+    <string name="checklist_item_placeholder">List item</string>
+    <string name="checklist_completed_count">Completed (%1$d)</string>
+    <string name="checklist_more_completed">+%1$d completed</string>
+    <string name="checklist_uncheck_all">Uncheck all</string>
+    <string name="checklist_delete_checked">Delete completed</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="remove_item">Remove item</string>
+    <string name="convert_to_checklist">Convert to checklist</string>
+    <string name="convert_to_text">Convert to text note</string>
+    <string name="pin">Pin</string>
+    <string name="unpin">Unpin</string>
+    <string name="archive">Archive</string>
+    <string name="unarchive">Unarchive</string>
+    <string name="delete">Delete</string>
+    <string name="copy">Copy</string>
+    <string name="share">Share</string>
+    <string name="color">Color</string>
+    <string name="labels">Labels</string>
+    <string name="more_options">More options</string>
+    <string name="detected_links">Links in this note</string>
+    <string name="edited_fmt">Edited %1$s</string>
+    <string name="saved_auto">Saved</string>
+    <string name="untitled_note">Untitled note</string>
+
+    <!-- Note Colors -->
+    <string name="color_picker_title">Note color</string>
+    <string name="color_default">Emerald</string>
+    <string name="color_gold">Warm Gold</string>
+    <string name="color_maroon">Qatar Maroon</string>
+    <string name="color_navy">Night Navy</string>
+    <string name="color_olive">Olive</string>
+    <string name="color_plum">Smoky Plum</string>
+
+    <!-- Labels Manager & Picker -->
+    <string name="labels_picker_title">Assign labels</string>
+    <string name="labels_manage_title">Manage labels</string>
+    <string name="label_new_placeholder">Create new label</string>
+    <string name="label_create">Create</string>
+    <string name="label_rename">Rename</string>
+    <string name="label_rename_title">Rename label</string>
+    <string name="label_delete">Delete label</string>
+    <string name="label_delete_confirm_title">Delete label?</string>
+    <string name="label_delete_confirm_body">The label will be removed from all notes. Your notes will not be deleted.</string>
+    <string name="labels_empty">No labels yet</string>
+    <string name="labels_empty_hint">Create labels to organize notes and filter quickly.</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="confirm">Confirm</string>
+
+    <!-- Snackbars & Toasts -->
+    <string name="snackbar_moved_to_trash">Note moved to Trash</string>
+    <string name="snackbar_archived">Note archived</string>
+    <string name="snackbar_unarchived">Note moved back to Notes</string>
+    <string name="snackbar_restored">Note restored</string>
+    <string name="snackbar_deleted_forever">Note deleted permanently</string>
+    <string name="snackbar_trash_emptied">Trash emptied</string>
+    <string name="undo">Undo</string>
+    <string name="copied_toast">Copied to clipboard</string>
+    <string name="cannot_open_link">Unable to open link</string>
+    <string name="shared_note_created">Saved shared text as note</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_preferences_section">Preferences</string>
+    <string name="settings_gentle_remembrance_title">Gentle Remembrance</string>
+    <string name="settings_gentle_remembrance_subtitle">Show a calm reminder when your notes list is empty</string>
+    <string name="settings_language_section">Language</string>
+    <string name="language_system">System</string>
+    <string name="language_en">English</string>
+    <string name="language_ar">العربية</string>
+
+    <!-- Backup -->
+    <string name="settings_backup_section">Local Backup</string>
+    <string name="backup_export_title">Export JSON Backup</string>
+    <string name="backup_export_subtitle">Save all notes, checklists, and labels to a portable JSON file</string>
+    <string name="backup_import_title">Import JSON Backup</string>
+    <string name="backup_import_subtitle">Restore or merge notes from a previous SahlNotes JSON backup</string>
+    <string name="backup_export_success">Exported %1$d notes and %2$d labels</string>
+    <string name="backup_export_error">Could not export backup</string>
+    <string name="backup_import_success">Imported %1$d notes and %2$d labels</string>
+    <string name="backup_import_error">Invalid or unreadable backup file</string>
+
+    <!-- Updater -->
+    <string name="update_section">App Updates</string>
+    <string name="update_version_fmt">Current version: v%1$s</string>
+    <string name="update_check_btn">Check for updates</string>
+    <string name="update_checking">Checking GitHub Releases…</string>
+    <string name="update_up_to_date">You are on the latest version (v%1$s)</string>
+    <string name="update_available_fmt">Update available: %1$s</string>
+    <string name="update_failed_fmt">Update check failed: %1$s</string>
+    <string name="update_download_btn">Download APK</string>
+    <string name="update_later_btn">Later</string>
+    <string name="update_idle_hint">Checks GitHub Releases (AliSherif1309/SahlNotes)</string>
+
+    <!-- Sahl Union & About -->
+    <string name="sahl_union_title">Sahl Union</string>
+    <string name="sahl_union_empty">Part of the offline-first Sahl App Suite</string>
+    <string name="settings_about_section">About</string>
+    <string name="settings_about_subtitle">Offline-first notes &amp; checklists crafted for speed, privacy, and Arabic/English clarity.</string>
+    <string name="settings_repo_label">GitHub Repository</string>
+</resources>

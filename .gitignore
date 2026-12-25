@@ -1,0 +1,17 @@
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+*.p12
+signing/
+.idea/
+*.iml
+__pycache__/
+*.pyc
+.DS_Store
+SHA256SUMS.txt
+app/src/main/assets/adi-registration.properties

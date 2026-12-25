@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">سهل للملاحظات</string>
+    <string name="union_short_label">الملاحظات</string>
+    <string name="share_save_to_notes">حفظ في سهل للملاحظات</string>
+
+    <!-- Navigation & Sections -->
+    <string name="nav_notes">الملاحظات</string>
+    <string name="nav_labels">التصنيفات</string>
+    <string name="nav_archive">الأرشيف</string>
+    <string name="nav_trash">سلة المهملات</string>
+    <string name="nav_settings">الإعدادات</string>
+    <string name="drawer_tagline">ملاحظات وقوائم مهام بلا إنترنت</string>
+    <string name="menu_open">فتح القائمة</string>
+    <string name="back">رجوع</string>
+    <string name="close">إغلاق</string>
+
+    <!-- Search & Filters -->
+    <string name="search_placeholder">ابحث في الملاحظات والقوائم والتصنيفات…</string>
+    <string name="search_clear">مسح البحث</string>
+    <string name="filter_all">الكل</string>
+    <string name="filter_pinned">المثبّتة</string>
+    <string name="section_pinned">مثبّتة</string>
+    <string name="section_others">أخرى</string>
+    <string name="toggle_grid">العرض الشبكي</string>
+    <string name="toggle_list">عرض القائمة</string>
+
+    <!-- Quick Create -->
+    <string name="new_note">ملاحظة جديدة</string>
+    <string name="new_checklist">قائمة جديدة</string>
+
+    <!-- Empty States & Gentle Remembrance -->
+    <string name="gentle_remembrance_line">قيّدوا العلم بالكتابة</string>
+    <string name="empty_notes_neutral">لا توجد ملاحظات بعد</string>
+    <string name="empty_notes_hint">اضغط على ملاحظة جديدة أو قائمة جديدة للبدء.</string>
+    <string name="empty_pinned">لا توجد ملاحظات مثبّتة</string>
+    <string name="empty_label">لا توجد ملاحظات بهذا التصنيف</string>
+    <string name="empty_search">لا توجد نتائج مطابقة</string>
+    <string name="empty_search_hint">جرّب كلمة أخرى أو غيّر عامل التصفية.</string>
+    <string name="empty_archive">الأرشيف فارغ</string>
+    <string name="empty_archive_hint">تُحفظ الملاحظات المؤرشفة هنا بعيداً عن القائمة الرئيسية.</string>
+    <string name="empty_trash">سلة المهملات فارغة</string>
+    <string name="empty_trash_hint">تبقى الملاحظات المحذوفة هنا ٣٠ يوماً قبل الحذف النهائي.</string>
+
+    <!-- Trash -->
+    <string name="trash_notice">تُحذف الملاحظات في سلة المهملات نهائياً تلقائياً بعد ٣٠ يوماً.</string>
+    <string name="empty_trash_action">إفراغ السلة</string>
+    <string name="empty_trash_confirm_title">إفراغ سلة المهملات؟</string>
+    <string name="empty_trash_confirm_body">سيتم حذف جميع الملاحظات في السلة نهائياً ولا يمكن التراجع عن ذلك.</string>
+    <string name="restore">استعادة</string>
+    <string name="delete_forever">حذف نهائي</string>
+    <string name="delete_forever_confirm_title">حذف الملاحظة نهائياً؟</string>
+    <string name="delete_forever_confirm_body">لا يمكن استرجاع هذه الملاحظة بعد حذفها نهائياً.</string>
+    <string name="trash_days_left">متبقي %1$d يوماً</string>
+    <string name="trash_day_left">متبقي يوم واحد</string>
+    <string name="trash_expiring_today">تنتهي اليوم</string>
+    <string name="trash_readonly_banner">الملاحظة في سلة المهملات. استعدها للتعديل.</string>
+
+    <!-- Note Editor & Actions -->
+    <string name="title_placeholder">العنوان</string>
+    <string name="body_placeholder">ابدأ بالكتابة…</string>
+    <string name="checklist_add_item">إضافة عنصر</string>
+    <string name="checklist_item_placeholder">عنصر القائمة</string>
+    <string name="checklist_completed_count">المكتملة (%1$d)</string>
+    <string name="checklist_more_completed">+%1$d مكتملة</string>
+    <string name="checklist_uncheck_all">إلغاء تحديد الكل</string>
+    <string name="checklist_delete_checked">حذف المكتملة</string>
+    <string name="move_up">تحريك لأعلى</string>
+    <string name="move_down">تحريك لأسفل</string>
+    <string name="remove_item">إزالة العنصر</string>
+    <string name="convert_to_checklist">تحويل إلى قائمة مهام</string>
+    <string name="convert_to_text">تحويل إلى ملاحظة نصية</string>
+    <string name="pin">تثبيت</string>
+    <string name="unpin">إلغاء التثبيت</string>
+    <string name="archive">أرشفة</string>
+    <string name="unarchive">إلغاء الأرشفة</string>
+    <string name="delete">حذف</string>
+    <string name="copy">نسخ</string>
+    <string name="share">مشاركة</string>
+    <string name="color">اللون</string>
+    <string name="labels">التصنيفات</string>
+    <string name="more_options">خيارات إضافية</string>
+    <string name="detected_links">الروابط في هذه الملاحظة</string>
+    <string name="edited_fmt">آخر تعديل %1$s</string>
+    <string name="saved_auto">تم الحفظ</string>
+    <string name="untitled_note">ملاحظة بدون عنوان</string>
+
+    <!-- Note Colors -->
+    <string name="color_picker_title">لون الملاحظة</string>
+    <string name="color_default">زمردي</string>
+    <string name="color_gold">ذهبي دافئ</string>
+    <string name="color_maroon">عنابي قطري</string>
+    <string name="color_navy">كحلي ليلي</string>
+    <string name="color_olive">زيتوني</string>
+    <string name="color_plum">برقوقي داكن</string>
+
+    <!-- Labels Manager & Picker -->
+    <string name="labels_picker_title">تعيين التصنيفات</string>
+    <string name="labels_manage_title">إدارة التصنيفات</string>
+    <string name="label_new_placeholder">إنشاء تصنيف جديد</string>
+    <string name="label_create">إنشاء</string>
+    <string name="label_rename">إعادة تسمية</string>
+    <string name="label_rename_title">إعادة تسمية التصنيف</string>
+    <string name="label_delete">حذف التصنيف</string>
+    <string name="label_delete_confirm_title">حذف التصنيف؟</string>
+    <string name="label_delete_confirm_body">سيُزال التصنيف من جميع الملاحظات دون حذف الملاحظات نفسها.</string>
+    <string name="labels_empty">لا توجد تصنيفات بعد</string>
+    <string name="labels_empty_hint">أنشئ تصنيفات لتنظيم ملاحظاتك وتصفيتها بسرعة.</string>
+    <string name="save">حفظ</string>
+    <string name="cancel">إلغاء</string>
+    <string name="confirm">تأكيد</string>
+
+    <!-- Snackbars & Toasts -->
+    <string name="snackbar_moved_to_trash">نُقلت الملاحظة إلى سلة المهملات</string>
+    <string name="snackbar_archived">تمت أرشفة الملاحظة</string>
+    <string name="snackbar_unarchived">أُعيدت الملاحظة إلى الملاحظات</string>
+    <string name="snackbar_restored">تمت استعادة الملاحظة</string>
+    <string name="snackbar_deleted_forever">حُذفت الملاحظة نهائياً</string>
+    <string name="snackbar_trash_emptied">تم إفراغ سلة المهملات</string>
+    <string name="undo">تراجع</string>
+    <string name="copied_toast">تم النسخ إلى الحافظة</string>
+    <string name="cannot_open_link">تعذر فتح الرابط</string>
+    <string name="shared_note_created">تم حفظ النص المشارك كملاحظة</string>
+
+    <!-- Settings -->
+    <string name="settings_title">الإعدادات</string>
+    <string name="settings_preferences_section">التفضيلات</string>
+    <string name="settings_gentle_remembrance_title">التذكرة اللطيفة</string>
+    <string name="settings_gentle_remembrance_subtitle">عرض عبارة هادئة عند خلو قائمة الملاحظات</string>
+    <string name="settings_language_section">اللغة</string>
+    <string name="language_system">النظام</string>
+    <string name="language_en">English</string>
+    <string name="language_ar">العربية</string>
+
+    <!-- Backup -->
+    <string name="settings_backup_section">النسخ الاحتياطي المحلي</string>
+    <string name="backup_export_title">تصدير نسخة احتياطية JSON</string>
+    <string name="backup_export_subtitle">حفظ جميع الملاحظات والقوائم والتصنيفات في ملف JSON</string>
+    <string name="backup_import_title">استيراد نسخة احتياطية JSON</string>
+    <string name="backup_import_subtitle">استعادة أو دمج الملاحظات من نسخة سهل للملاحظات السابقة</string>
+    <string name="backup_export_success">تم تصدير %1$d ملاحظة و%2$d تصنيف</string>
+    <string name="backup_export_error">تعذر تصدير النسخة الاحتياطية</string>
+    <string name="backup_import_success">تم استيراد %1$d ملاحظة و%2$d تصنيف</string>
+    <string name="backup_import_error">ملف النسخة الاحتياطية غير صالح أو تعذرت قراءته</string>
+
+    <!-- Updater -->
+    <string name="update_section">تحديثات التطبيق</string>
+    <string name="update_version_fmt">الإصدار الحالي: v%1$s</string>
+    <string name="update_check_btn">التحقق من التحديثات</string>
+    <string name="update_checking">جاري التحقق من إصدارات GitHub…</string>
+    <string name="update_up_to_date">لديك أحدث إصدار (v%1$s)</string>
+    <string name="update_available_fmt">يتوفر تحديث جديد: %1$s</string>
+    <string name="update_failed_fmt">تعذر التحقق من التحديث: %1$s</string>
+    <string name="update_download_btn">تحميل التحديث</string>
+    <string name="update_later_btn">لاحقاً</string>
+    <string name="update_idle_hint">يتحقق من إصدارات GitHub (AliSherif1309/SahlNotes)</string>
+
+    <!-- Sahl Union & About -->
+    <string name="sahl_union_title">اتحاد سهل</string>
+    <string name="sahl_union_empty">جزء من مجموعة تطبيقات سهل بلا إنترنت</string>
+    <string name="settings_about_section">حول التطبيق</string>
+    <string name="settings_about_subtitle">ملاحظات وقوائم مهام بلا إنترنت مصممة للسرعة والخصوصية ووضوح العربية والإنجليزية.</string>
+    <string name="settings_repo_label">مستودع GitHub</string>
+</resources>
