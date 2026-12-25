@@ -15,8 +15,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import com.sahl.notes.domain.VoiceMarkerCodec
 import com.sahl.notes.domain.VoiceTimestampMarker
-import com.sahl.notes.ui.theme.GoldButtonFill
-import com.sahl.notes.ui.theme.GoldButtonInk
+import com.sahl.notes.ui.theme.EmeraldAccent
+import com.sahl.notes.ui.theme.PrimaryFill
+import com.sahl.notes.ui.theme.PrimaryInk
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.sin
@@ -425,14 +426,14 @@ fun ReminderPickerSheet(
                             colors = FilterChipDefaults.filterChipColors(
                                 containerColor = EmeraldChip,
                                 labelColor = TextSecondary,
-                                selectedContainerColor = GoldAccent,
-                                selectedLabelColor = EmeraldBackground
+                                selectedContainerColor = EmeraldAccent,
+                                selectedLabelColor = Color.White
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
                                 selected = selected,
                                 borderColor = EmeraldBorder,
-                                selectedBorderColor = GoldAccent
+                                selectedBorderColor = EmeraldAccent
                             )
                         )
                     }
@@ -464,8 +465,8 @@ fun ReminderPickerSheet(
                         onDismiss()
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = GoldAccent,
-                        contentColor = EmeraldBackground
+                        containerColor = PrimaryFill,
+                        contentColor = PrimaryInk
                     ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
@@ -510,8 +511,8 @@ fun ReminderPickerSheet(
                     headlineContentColor = TextPrimary,
                     weekdayContentColor = TextSecondary,
                     dayContentColor = TextPrimary,
-                    selectedDayContainerColor = GoldAccent,
-                    selectedDayContentColor = EmeraldBackground,
+                    selectedDayContainerColor = EmeraldAccent,
+                    selectedDayContentColor = Color.White,
                     todayDateBorderColor = MintConfirm,
                     todayContentColor = MintConfirm
                 )
@@ -534,13 +535,13 @@ fun ReminderPickerSheet(
                     state = timeState,
                     colors = TimePickerDefaults.colors(
                         clockDialColor = EmeraldSurface,
-                        selectorColor = GoldAccent,
+                        selectorColor = EmeraldAccent,
                         containerColor = EmeraldSurfaceElevated,
-                        clockDialSelectedContentColor = EmeraldBackground,
+                        clockDialSelectedContentColor = Color.White,
                         clockDialUnselectedContentColor = TextPrimary,
-                        timeSelectorSelectedContainerColor = GoldAccent,
+                        timeSelectorSelectedContainerColor = EmeraldAccent,
                         timeSelectorUnselectedContainerColor = EmeraldChip,
-                        timeSelectorSelectedContentColor = EmeraldBackground,
+                        timeSelectorSelectedContentColor = Color.White,
                         timeSelectorUnselectedContentColor = TextPrimary
                     )
                 )
@@ -557,8 +558,8 @@ fun ReminderPickerSheet(
                         showTimePicker = false
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = GoldAccent,
-                        contentColor = EmeraldBackground
+                        containerColor = EmeraldAccent,
+                        contentColor = Color.White
                     )
                 ) {
                     Text(stringResource(R.string.confirm))
@@ -765,7 +766,7 @@ fun FullScreenImageViewer(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xF00E1513))
+                .background(Color(0xF00F1715))
         ) {
             bitmap?.let { bmp ->
                 Image(
@@ -860,7 +861,7 @@ fun FullScreenImageViewer(
                     if (onExtractText != null) {
                         Surface(
                             shape = RoundedCornerShape(22.dp),
-                            color = GoldButtonFill,
+                            color = PrimaryFill,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(22.dp))
                                 .clickable(enabled = !isExtracting) { onExtractText() }
@@ -872,7 +873,7 @@ fun FullScreenImageViewer(
                             ) {
                                 if (isExtracting) {
                                     CircularProgressIndicator(
-                                        color = GoldButtonInk,
+                                        color = PrimaryInk,
                                         strokeWidth = 2.dp,
                                         modifier = Modifier.size(16.dp)
                                     )
@@ -880,7 +881,7 @@ fun FullScreenImageViewer(
                                     Icon(
                                         imageVector = Icons.Rounded.DocumentScanner,
                                         contentDescription = null,
-                                        tint = GoldButtonInk,
+                                        tint = PrimaryInk,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -889,7 +890,7 @@ fun FullScreenImageViewer(
                                         if (isExtracting) R.string.ocr_extracting else R.string.ocr_extract_text
                                     ),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = GoldButtonInk
+                                    color = PrimaryInk
                                 )
                             }
                         }
@@ -965,14 +966,14 @@ fun VoiceNotePlayerBar(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(if (isPlaying) MintConfirm else GoldButtonFill)
+                        .background(PrimaryFill)
                         .clickable { VoicePlayerController.togglePlayPause(context, attachment) },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = stringResource(if (isPlaying) R.string.voice_pause else R.string.voice_play),
-                        tint = if (isPlaying) Color.White else GoldButtonInk,
+                        tint = PrimaryInk,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -1004,7 +1005,7 @@ fun VoiceNotePlayerBar(
     } else {
         val activeBarColor = MintConfirm
         val inactiveBarColor = EmeraldBorder
-        val markerDotColor = GoldButtonFill
+        val markerDotColor = GoldAccent
 
         Surface(
             shape = RoundedCornerShape(14.dp),
@@ -1025,14 +1026,14 @@ fun VoiceNotePlayerBar(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(if (isPlaying) MintConfirm else GoldButtonFill)
+                            .background(PrimaryFill)
                             .clickable { VoicePlayerController.togglePlayPause(context, attachment) },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = stringResource(if (isPlaying) R.string.voice_pause else R.string.voice_play),
-                            tint = if (isPlaying) Color.White else GoldButtonInk,
+                            tint = PrimaryInk,
                             modifier = Modifier.size(22.dp)
                         )
                     }

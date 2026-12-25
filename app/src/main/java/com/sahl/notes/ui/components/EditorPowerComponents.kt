@@ -110,8 +110,8 @@ import com.sahl.notes.ui.theme.EmeraldSoft
 import com.sahl.notes.ui.theme.EmeraldSurface
 import com.sahl.notes.ui.theme.EmeraldSurfaceElevated
 import com.sahl.notes.ui.theme.GoldAccent
-import com.sahl.notes.ui.theme.GoldButtonFill
-import com.sahl.notes.ui.theme.GoldButtonInk
+import com.sahl.notes.ui.theme.PrimaryFill
+import com.sahl.notes.ui.theme.PrimaryInk
 import com.sahl.notes.ui.theme.LocalSahlPalette
 import com.sahl.notes.ui.theme.TextMuted
 import com.sahl.notes.ui.theme.TextPrimary
@@ -353,7 +353,7 @@ fun SketchPadDialog(
 ) {
     val context = LocalContext.current
     val isDark = LocalSahlPalette.current.dark
-    val canvasBg = if (isDark) Color(0xFF17201D) else Color(0xFFFFFFFF)
+    val canvasBg = if (isDark) Color(0xFF18221F) else Color(0xFFFFFFFF)
 
     val bgBitmap by produceState<Bitmap?>(initialValue = null, backgroundImagePath) {
         value = if (backgroundImagePath.isNullOrBlank()) null
@@ -364,8 +364,8 @@ fun SketchPadDialog(
 
     val paletteColors = remember(isDark) {
         listOf(
-            Color(0xFFD4AF37), // Gold
-            if (isDark) Color(0xFFE9EEEB) else Color(0xFF1D2421), // Ink
+            Color(0xFFE2C25B), // Gold
+            if (isDark) Color(0xFFEDEBE4) else Color(0xFF1B2A26), // Ink
             Color(0xFF1E8A70), // Emerald
             Color(0xFFEF5350), // Red
             Color(0xFF42A5F5), // Blue
@@ -481,8 +481,8 @@ fun SketchPadDialog(
                     onClick = { onSaveBitmap(renderToBitmap()) },
                     enabled = strokes.isNotEmpty() || bgBitmap != null,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = GoldButtonFill,
-                        contentColor = GoldButtonInk
+                        containerColor = PrimaryFill,
+                        contentColor = PrimaryInk
                     ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.padding(start = 4.dp)
@@ -592,7 +592,7 @@ fun SketchPadDialog(
                                 .background(c)
                                 .border(
                                     width = if (active) 2.5.dp else 1.dp,
-                                    color = if (active) GoldButtonFill else EmeraldBorder,
+                                    color = if (active) PrimaryFill else EmeraldBorder,
                                     shape = CircleShape
                                 )
                                 .clickable {
@@ -765,8 +765,8 @@ fun DocumentScanPreviewDialog(
                 Button(
                     onClick = { onConfirm(mode) },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = GoldButtonFill,
-                        contentColor = GoldButtonInk
+                        containerColor = PrimaryFill,
+                        contentColor = PrimaryInk
                     ),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier

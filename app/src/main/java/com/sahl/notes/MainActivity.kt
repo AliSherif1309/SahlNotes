@@ -69,16 +69,16 @@ class MainActivity : FragmentActivity() {
 
     private fun applyEdgeToEdgeForTheme(isDark: Boolean) {
         if (isDark) {
-            val bg = 0xFF0E1513.toInt()
+            val bg = 0xFF0F1715.toInt()
             enableEdgeToEdge(
                 statusBarStyle = SystemBarStyle.dark(bg),
                 navigationBarStyle = SystemBarStyle.dark(bg)
             )
         } else {
-            val bg = 0xFFF4F1EA.toInt()
+            val bg = 0xFFF7F5EE.toInt()
             enableEdgeToEdge(
-                statusBarStyle = SystemBarStyle.light(bg, 0xFF0E1513.toInt()),
-                navigationBarStyle = SystemBarStyle.light(bg, 0xFF0E1513.toInt())
+                statusBarStyle = SystemBarStyle.light(bg, 0xFF0F1715.toInt()),
+                navigationBarStyle = SystemBarStyle.light(bg, 0xFF0F1715.toInt())
             )
         }
     }

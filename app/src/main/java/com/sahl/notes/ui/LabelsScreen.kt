@@ -65,6 +65,8 @@ import com.sahl.notes.ui.theme.EmeraldChip
 import com.sahl.notes.ui.theme.EmeraldSurface
 import com.sahl.notes.ui.theme.EmeraldSurfaceElevated
 import com.sahl.notes.ui.theme.GoldAccent
+import com.sahl.notes.ui.theme.PrimaryFill
+import com.sahl.notes.ui.theme.PrimaryInk
 import com.sahl.notes.ui.theme.TextMuted
 import com.sahl.notes.ui.theme.TextPrimary
 import com.sahl.notes.ui.theme.TextSecondary
@@ -132,7 +134,7 @@ fun LabelsScreen(
             )
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = if (newLabelText.isNotBlank()) GoldAccent else EmeraldChip,
+                color = if (newLabelText.isNotBlank()) PrimaryFill else EmeraldChip,
                 modifier = Modifier
                     .size(52.dp)
                     .clip(RoundedCornerShape(14.dp))
@@ -142,7 +144,7 @@ fun LabelsScreen(
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = stringResource(R.string.label_create),
-                        tint = if (newLabelText.isNotBlank()) EmeraldBackground else TextMuted
+                        tint = if (newLabelText.isNotBlank()) PrimaryInk else TextMuted
                     )
                 }
             }
@@ -270,8 +272,8 @@ fun LabelsScreen(
                         renameTarget = null
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = GoldAccent,
-                        contentColor = EmeraldBackground
+                        containerColor = PrimaryFill,
+                        contentColor = PrimaryInk
                     )
                 ) {
                     Text(stringResource(R.string.save))

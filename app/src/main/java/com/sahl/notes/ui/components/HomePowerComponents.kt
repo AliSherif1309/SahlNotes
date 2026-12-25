@@ -94,8 +94,8 @@ import com.sahl.notes.ui.theme.EmeraldSurface
 import com.sahl.notes.ui.theme.EmeraldSurfaceElevated
 import com.sahl.notes.ui.theme.GoldAccent
 import com.sahl.notes.ui.theme.GoldAccentDim
-import com.sahl.notes.ui.theme.GoldButtonFill
-import com.sahl.notes.ui.theme.GoldButtonInk
+import com.sahl.notes.ui.theme.PrimaryFill
+import com.sahl.notes.ui.theme.PrimaryInk
 import com.sahl.notes.ui.theme.TextMuted
 import com.sahl.notes.ui.theme.TextPrimary
 import com.sahl.notes.ui.theme.TextSecondary
@@ -319,7 +319,7 @@ fun InlineQuickCaptureBar(
             }
             Surface(
                 shape = CircleShape,
-                color = if (draft.isNotBlank()) GoldButtonFill else EmeraldSoft,
+                color = if (draft.isNotBlank()) PrimaryFill else EmeraldSoft,
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
@@ -329,7 +329,7 @@ fun InlineQuickCaptureBar(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.Send,
                         contentDescription = stringResource(R.string.quick_capture_save),
-                        tint = if (draft.isNotBlank()) GoldButtonInk else TextMuted,
+                        tint = if (draft.isNotBlank()) PrimaryInk else TextMuted,
                         modifier = Modifier.size(17.dp)
                     )
                 }
@@ -482,7 +482,7 @@ fun SortAndViewSheet(
                                 .background(color.swatchColor())
                                 .border(
                                     width = if (selected) 2.5.dp else 1.dp,
-                                    color = if (selected) GoldButtonFill else EmeraldBorder,
+                                    color = if (selected) PrimaryFill else EmeraldBorder,
                                     shape = CircleShape
                                 )
                                 .clickable { onSelectColorFilter(color) },
@@ -748,8 +748,8 @@ fun ConflictResolutionSheet(
                         Button(
                             onClick = { onKeepBoth(conflict.id) },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = GoldButtonFill,
-                                contentColor = GoldButtonInk
+                                containerColor = PrimaryFill,
+                                contentColor = PrimaryInk
                             ),
                             modifier = Modifier.fillMaxWidth()
                         ) {

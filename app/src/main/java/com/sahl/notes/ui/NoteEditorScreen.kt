@@ -206,8 +206,8 @@ import com.sahl.notes.ui.components.EditorFormattingToolbar
 import com.sahl.notes.ui.components.FindInNoteBar
 import com.sahl.notes.ui.components.SketchPadDialog
 import com.sahl.notes.ui.theme.GoldAccentDim
-import com.sahl.notes.ui.theme.GoldButtonFill
-import com.sahl.notes.ui.theme.GoldButtonInk
+import com.sahl.notes.ui.theme.PrimaryFill
+import com.sahl.notes.ui.theme.PrimaryInk
 import com.sahl.notes.ui.theme.surfaceColor
 import com.sahl.notes.ui.theme.swatchColor
 import kotlinx.coroutines.delay
@@ -677,8 +677,8 @@ fun NoteEditorScreen(
     val goldColorVal = GoldAccent
     val codeBgVal = EmeraldSurfaceElevated
     val findBgVal = GoldAccentDim
-    val findActiveBgVal = GoldButtonFill
-    val findActiveFgVal = GoldButtonInk
+    val findActiveBgVal = PrimaryFill
+    val findActiveFgVal = PrimaryInk
     val linkVisualTransformation = remember(
         mintColorVal, goldColorVal, codeBgVal, findQuery, safeFindIndex, showFindBar, findBgVal, findActiveBgVal, findActiveFgVal
     ) {

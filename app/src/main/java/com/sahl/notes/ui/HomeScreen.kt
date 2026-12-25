@@ -109,6 +109,7 @@ import com.sahl.notes.ui.components.copyNoteToClipboard
 import com.sahl.notes.ui.components.formatNoteForSharing
 import com.sahl.notes.ui.components.noteColorLabelRes
 import com.sahl.notes.ui.components.shareNoteText
+import androidx.compose.ui.graphics.Color
 import com.sahl.notes.ui.theme.DangerRed
 import com.sahl.notes.ui.theme.EmeraldAccent
 import com.sahl.notes.ui.theme.EmeraldBackground
@@ -117,9 +118,9 @@ import com.sahl.notes.ui.theme.EmeraldSoft
 import com.sahl.notes.ui.theme.EmeraldSurface
 import com.sahl.notes.ui.theme.EmeraldSurfaceElevated
 import com.sahl.notes.ui.theme.GoldAccent
-import com.sahl.notes.ui.theme.GoldButtonFill
-import com.sahl.notes.ui.theme.GoldButtonInk
 import com.sahl.notes.ui.theme.GoldWhisper
+import com.sahl.notes.ui.theme.PrimaryFill
+import com.sahl.notes.ui.theme.PrimaryInk
 import com.sahl.notes.ui.theme.TextMuted
 import com.sahl.notes.ui.theme.TextPrimary
 import com.sahl.notes.ui.theme.TextSecondary
@@ -810,8 +811,8 @@ private fun FilterChipStrip(
                     },
                     label = { Text(stringResource(noteColorLabelRes(f.colorFilter))) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = EmeraldSoft,
-                        selectedLabelColor = GoldAccent
+                        selectedContainerColor = EmeraldAccent,
+                        selectedLabelColor = Color.White
                     ),
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
@@ -934,9 +935,9 @@ private fun SahlFilterChip(
             containerColor = EmeraldSurface,
             labelColor = TextSecondary,
             iconColor = TextSecondary,
-            selectedContainerColor = EmeraldSoft,
-            selectedLabelColor = GoldAccent,
-            selectedLeadingIconColor = GoldAccent
+            selectedContainerColor = EmeraldAccent,
+            selectedLabelColor = Color.White,
+            selectedLeadingIconColor = Color.White
         ),
         border = FilterChipDefaults.filterChipBorder(
             enabled = true,
@@ -1151,10 +1152,10 @@ private fun DualCreateBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Primary Sahl Gold pill: New Note
+            // Primary Sahl Emerald pill: New Note
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = GoldButtonFill,
+                color = PrimaryFill,
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
@@ -1174,13 +1175,13 @@ private fun DualCreateBar(
                     Icon(
                         imageVector = Icons.Rounded.EditNote,
                         contentDescription = null,
-                        tint = GoldButtonInk,
+                        tint = PrimaryInk,
                         modifier = Modifier.size(19.dp)
                     )
                     Text(
                         text = stringResource(R.string.new_note),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = GoldButtonInk,
+                        color = PrimaryInk,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis

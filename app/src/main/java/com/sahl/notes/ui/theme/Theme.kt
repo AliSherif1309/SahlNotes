@@ -35,6 +35,7 @@ data class SahlPalette(
     val ring: Color,
     val green: Color,
     val greenSoft: Color,
+    val switchOff: Color,
     val gold: Color,
     val goldWhisper: Color,
     val goldSoft: Color,
@@ -48,20 +49,21 @@ data class SahlPalette(
 
 val DarkSahlPalette = SahlPalette(
     dark = true,
-    bg = Color(0xFF0E1513),
-    surface = Color(0xFF17201D),
+    bg = Color(0xFF0F1715),
+    surface = Color(0xFF18221F),
     surfaceAlt = Color(0xFF1E2925),
-    ink = Color(0xFFE9EEEB),
-    muted = Color(0xFF9AA7A1),
+    ink = Color(0xFFEDEBE4),
+    muted = Color(0xFF9BA8A3),
     subtle = Color(0xFF7B8983),
     ring = Color(0xFF2A3531),
     green = Color(0xFF1E8A70),
     greenSoft = Color(0xFF16342A),
-    gold = Color(0xFFD4AF37),
-    goldWhisper = Color(0xFFE5BC54),
+    switchOff = Color(0xFF2B3A35),
+    gold = Color(0xFFE2C25B),
+    goldWhisper = Color(0xFFE2C25B),
     goldSoft = Color(0xFF3A3015),
-    banner = Color(0xFF22302B),
-    bannerInk = Color(0xFFE9EEEB),
+    banner = Color(0xFF1E2925),
+    bannerInk = Color(0xFFEDEBE4),
     orange = Color(0xFFE7A15B),
     blue = Color(0xFF7FA8E8),
     red = Color(0xFFEF7B7B),
@@ -70,20 +72,21 @@ val DarkSahlPalette = SahlPalette(
 
 val LightSahlPalette = SahlPalette(
     dark = false,
-    bg = Color(0xFFF4F1EA),          // SahlTasks warm parchment
-    surface = Color(0xFFFFFFFF),     // SahlTasks crisp white cards
-    surfaceAlt = Color(0xFFF9F7F2),  // SahlTasks elevated warm surface
-    ink = Color(0xFF1D2421),         // SahlTasks charcoal ink
-    muted = Color(0xFF68716C),       // SahlTasks secondary ink
-    subtle = Color(0xFF7E8782),      // Tertiary subtle ink
-    ring = Color(0xFFDDD8CC),        // SahlTasks crisp warm divider/border
-    green = Color(0xFF0B5D4B),       // SahlUi.EMERALD
-    greenSoft = Color(0xFFE2F2EA),   // SahlTasks soft emerald tint
-    gold = Color(0xFFB58C18),        // Legible Sahl gold on light surfaces
-    goldWhisper = Color(0xFF94700D), // Warm gold whisper on parchment
-    goldSoft = Color(0xFFFFF4D6),    // SahlTasks soft gold tint
-    banner = Color(0xFF17201D),      // High-contrast snackbar banner
-    bannerInk = Color(0xFFE9EEEB),
+    bg = Color(0xFFF7F5EE),          // Classic Sahl warm parchment
+    surface = Color(0xFFFFFFFF),     // Crisp white cards
+    surfaceAlt = Color(0xFFF9F7F2),  // Elevated warm surface
+    ink = Color(0xFF1B2A26),         // Deep charcoal-emerald ink
+    muted = Color(0xFF5E6B66),       // Secondary ink
+    subtle = Color(0xFF7B8983),      // Tertiary subtle ink
+    ring = Color(0xFFDDD8CC),        // Crisp warm divider/border
+    green = Color(0xFF0B5D4B),       // Primary emerald
+    greenSoft = Color(0xFFE2F2EA),   // Soft emerald tint
+    switchOff = Color(0xFFD5DCD9),   // Light off-switch track
+    gold = Color(0xFFD4AF37),        // Classic Sahl gold (micro-accents only)
+    goldWhisper = Color(0xFF94700D), // Legible gold whisper on light surfaces
+    goldSoft = Color(0xFFFFF4D6),    // Soft gold tint
+    banner = Color(0xFF18221F),      // High-contrast snackbar banner
+    bannerInk = Color(0xFFEDEBE4),
     orange = Color(0xFFB5621A),
     blue = Color(0xFF3A6CB5),
     red = Color(0xFFB23A3A),

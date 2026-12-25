@@ -72,7 +72,7 @@ class SahlNotesWidgetService : RemoteViewsService() {
             }
 
             val dotColor = when (val color = NoteColor.fromKey(entry.note.colorKey)) {
-                NoteColor.DEFAULT -> 0xFFD4AF37.toInt()
+                NoteColor.DEFAULT -> 0xFFE2C25B.toInt()
                 else -> color.swatchHex.toInt()
             }
 

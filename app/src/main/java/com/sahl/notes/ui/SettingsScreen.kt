@@ -97,6 +97,7 @@ import com.sahl.notes.ui.components.SahlPillToggle
 import com.sahl.notes.ui.components.SahlTopAppBar
 import com.sahl.notes.ui.components.SahlUnionStrip
 import com.sahl.notes.ui.components.SyncConflictsBanner
+import androidx.compose.ui.graphics.Color
 import com.sahl.notes.ui.theme.DangerRed
 import com.sahl.notes.ui.theme.EmeraldAccent
 import com.sahl.notes.ui.theme.EmeraldBackground
@@ -318,8 +319,8 @@ fun SettingsScreen(
                             colors = FilterChipDefaults.filterChipColors(
                                 containerColor = EmeraldSurfaceElevated,
                                 labelColor = TextSecondary,
-                                selectedContainerColor = EmeraldSoft,
-                                selectedLabelColor = GoldAccent
+                                selectedContainerColor = EmeraldAccent,
+                                selectedLabelColor = Color.White
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
@@ -500,15 +501,15 @@ fun SettingsScreen(
                         },
                         enabled = !cloudSyncStatus.isSigningIn,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = GoldAccent,
-                            contentColor = EmeraldBackground
+                            containerColor = EmeraldAccent,
+                            contentColor = Color.White
                         ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (cloudSyncStatus.isSigningIn) {
                             CircularProgressIndicator(
-                                color = EmeraldBackground,
+                                color = Color.White,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -802,8 +803,8 @@ fun SettingsScreen(
                             colors = FilterChipDefaults.filterChipColors(
                                 containerColor = EmeraldSurfaceElevated,
                                 labelColor = TextSecondary,
-                                selectedContainerColor = EmeraldSoft,
-                                selectedLabelColor = GoldAccent
+                                selectedContainerColor = EmeraldAccent,
+                                selectedLabelColor = Color.White
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
@@ -1032,8 +1033,8 @@ fun SettingsScreen(
                         Updater.openDownload(context, available.release)
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = GoldAccent,
-                        contentColor = EmeraldBackground
+                        containerColor = EmeraldAccent,
+                        contentColor = Color.White
                     )
                 ) {
                     Text(stringResource(R.string.update_download_btn))
