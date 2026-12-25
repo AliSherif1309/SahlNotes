@@ -6,6 +6,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 class NoteTypeConverters {
     @TypeConverter
@@ -13,16 +15,29 @@ class NoteTypeConverters {
 
     @TypeConverter
     fun toNoteType(raw: String?): NoteType = NoteType.fromString(raw)
+
+    @TypeConverter
+    fun fromReminderRepeat(repeat: ReminderRepeat): String = repeat.name
+
+    @TypeConverter
+    fun toReminderRepeat(raw: String?): ReminderRepeat = ReminderRepeat.fromString(raw)
+
+    @TypeConverter
+    fun fromAttachmentKind(kind: AttachmentKind): String = kind.name
+
+    @TypeConverter
+    fun toAttachmentKind(raw: String?): AttachmentKind = AttachmentKind.fromString(raw)
 }
 
 @Database(
     entities = [
         NoteEntity::class,
         ChecklistItemEntity::class,
+        NoteAttachmentEntity::class,
         LabelEntity::class,
         NoteLabelCrossRef::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(NoteTypeConverters::class)
@@ -30,6 +45,32 @@ abstract class SahlNotesDatabase : RoomDatabase() {
     abstract fun dao(): SahlNotesDao
 
     companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notes ADD COLUMN reminderAtMs INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE notes ADD COLUMN reminderRepeat TEXT NOT NULL DEFAULT 'NONE'")
+                db.execSQL("ALTER TABLE notes ADD COLUMN isPinnedToShade INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `note_attachments` (
+                        `id` TEXT NOT NULL,
+                        `noteId` TEXT NOT NULL,
+                        `kind` TEXT NOT NULL,
+                        `localPath` TEXT NOT NULL,
+                        `mimeType` TEXT NOT NULL,
+                        `durationMs` INTEGER NOT NULL,
+                        `transcript` TEXT NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`noteId`) REFERENCES `notes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_note_attachments_noteId` ON `note_attachments` (`noteId`)")
+            }
+        }
+
         @Volatile
         private var instance: SahlNotesDatabase? = null
 
@@ -39,7 +80,10 @@ abstract class SahlNotesDatabase : RoomDatabase() {
                     context.applicationContext,
                     SahlNotesDatabase::class.java,
                     "sahl_notes.db"
-                ).build().also { instance = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { instance = it }
             }
     }
 }

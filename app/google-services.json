@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "633869090861",
+    "project_id": "sahlnotes",
+    "storage_bucket": "sahlnotes.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:633869090861:android:f39b8bb1fb0ab0104ef8a4",
+        "android_client_info": {
+          "package_name": "com.sahl.notes"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "633869090861-kev60luamvbdcat9evuitm112tckncav.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.sahl.notes",
+            "certificate_hash": "f0b416924522c75f3a381849fbc67081b384e405"
+          }
+        },
+        {
+          "client_id": "633869090861-b6nc72561sqgodq0s5bsau7dkpct3opu.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDHDLxlJXNWWdDZSvI1oi29g9kG-Ao07Nc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "633869090861-b6nc72561sqgodq0s5bsau7dkpct3opu.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

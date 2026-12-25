@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.ImportExport
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
@@ -91,6 +92,7 @@ fun SettingsScreen(
     onSelectLanguage: (AppLanguage) -> Unit,
     onExportBackupJson: suspend () -> com.sahl.notes.data.BackupExportResult,
     onImportBackupJson: suspend (String) -> com.sahl.notes.data.BackupImportResult,
+    onImportGoogleKeepBytes: suspend (ByteArray) -> com.sahl.notes.domain.KeepImportSummary,
     onCheckForUpdates: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -141,6 +143,37 @@ fun SettingsScreen(
                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             }.onFailure {
                 val msg = context.getString(R.string.backup_import_error)
+                backupStatus = msg
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val keepImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                val bytes = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: error("Cannot open input stream")
+                }
+                val summary = onImportGoogleKeepBytes(bytes)
+                val msg = if (summary.importedNotes == 0 && summary.skippedDuplicates == 0) {
+                    context.getString(R.string.keep_import_empty)
+                } else {
+                    context.getString(
+                        R.string.keep_import_success,
+                        summary.importedNotes,
+                        summary.skippedDuplicates,
+                        summary.createdLabels
+                    )
+                }
+                backupStatus = msg
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+            }.onFailure {
+                val msg = context.getString(R.string.keep_import_error)
                 backupStatus = msg
                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             }
@@ -278,6 +311,17 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.backup_import_subtitle),
                     onClick = {
                         importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    }
+                )
+                HorizontalDivider(color = EmeraldBorder.copy(alpha = 0.55f))
+                SettingsActionRow(
+                    icon = Icons.Rounded.FolderZip,
+                    title = stringResource(R.string.keep_import_title),
+                    subtitle = stringResource(R.string.keep_import_subtitle),
+                    onClick = {
+                        keepImportLauncher.launch(
+                            arrayOf("application/zip", "application/json", "application/octet-stream", "*/*")
+                        )
                     }
                 )
                 backupStatus?.let { status ->

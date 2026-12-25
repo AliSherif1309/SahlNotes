@@ -19,6 +19,28 @@ enum class NoteType {
     }
 }
 
+enum class ReminderRepeat {
+    NONE,
+    DAILY,
+    WEEKLY,
+    MONTHLY;
+
+    companion object {
+        fun fromString(raw: String?): ReminderRepeat =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: NONE
+    }
+}
+
+enum class AttachmentKind {
+    IMAGE,
+    VOICE;
+
+    companion object {
+        fun fromString(raw: String?): AttachmentKind =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: IMAGE
+    }
+}
+
 enum class NoteColor(
     val key: String,
     val backgroundHex: Long,
@@ -51,7 +73,10 @@ data class NoteEntity(
     val trashedAtMs: Long? = null,
     val createdAtMs: Long = System.currentTimeMillis(),
     val updatedAtMs: Long = createdAtMs,
-    val deleted: Boolean = false
+    val deleted: Boolean = false,
+    val reminderAtMs: Long? = null,
+    val reminderRepeat: ReminderRepeat = ReminderRepeat.NONE,
+    val isPinnedToShade: Boolean = false
 )
 
 @Entity(
@@ -73,6 +98,30 @@ data class ChecklistItemEntity(
     val isChecked: Boolean = false,
     val position: Int = 0,
     val updatedAtMs: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "note_attachments",
+    foreignKeys = [
+        ForeignKey(
+            entity = NoteEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["noteId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["noteId"])]
+)
+data class NoteAttachmentEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val noteId: String,
+    val kind: AttachmentKind,
+    val localPath: String,
+    val mimeType: String,
+    val durationMs: Long = 0L,
+    val transcript: String = "",
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val updatedAtMs: Long = createdAtMs
 )
 
 @Entity(tableName = "labels")
@@ -123,7 +172,12 @@ data class NoteWithDetails(
             entityColumn = "labelId"
         )
     )
-    val labels: List<LabelEntity> = emptyList()
+    val labels: List<LabelEntity> = emptyList(),
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "noteId"
+    )
+    val attachments: List<NoteAttachmentEntity> = emptyList()
 ) {
     val activeLabels: List<LabelEntity>
         get() = labels.filter { !it.deleted }.sortedBy { it.name.lowercase() }
@@ -131,11 +185,20 @@ data class NoteWithDetails(
     val orderedChecklistItems: List<ChecklistItemEntity>
         get() = checklistItems.sortedBy { it.position }
 
+    val imageAttachments: List<NoteAttachmentEntity>
+        get() = attachments.filter { it.kind == AttachmentKind.IMAGE }.sortedBy { it.createdAtMs }
+
+    val voiceAttachments: List<NoteAttachmentEntity>
+        get() = attachments.filter { it.kind == AttachmentKind.VOICE }.sortedBy { it.createdAtMs }
+
     val color: NoteColor
         get() = NoteColor.fromKey(note.colorKey)
 
     fun isEffectivelyEmpty(): Boolean =
         note.title.isBlank() &&
             note.body.isBlank() &&
-            checklistItems.none { it.text.isNotBlank() }
+            checklistItems.none { it.text.isNotBlank() } &&
+            attachments.isEmpty() &&
+            note.reminderAtMs == null &&
+            !note.isPinnedToShade
 }

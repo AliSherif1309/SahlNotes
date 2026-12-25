@@ -121,6 +121,72 @@
     <string name="copied_toast">Copied to clipboard</string>
     <string name="cannot_open_link">Unable to open link</string>
     <string name="shared_note_created">Saved shared text as note</string>
+    <string name="share_save_and_open">Save &amp; Open</string>
+
+    <!-- Notifications & Reminders -->
+    <string name="notif_channel_reminders_name">Note Reminders</string>
+    <string name="notif_channel_reminders_desc">Scheduled note reminders with calm default notification sound</string>
+    <string name="notif_channel_pinned_name">Pinned Notes</string>
+    <string name="notif_channel_pinned_desc">Silent ongoing notifications for notes pinned to the shade</string>
+    <string name="notif_badge_reminder">Reminder</string>
+    <string name="notif_badge_pinned">Pinned Note</string>
+    <string name="notif_action_done_archive">Done / Archive</string>
+    <string name="notif_action_snooze_30m">Snooze 30m</string>
+    <string name="notif_action_pin_to_shade">Pin to Shade</string>
+    <string name="notif_action_unpin_shade">Unpin</string>
+    <string name="reminder_title">Reminder</string>
+    <string name="reminder_set">Set reminder</string>
+    <string name="reminder_remove">Remove</string>
+    <string name="reminder_save">Save reminder</string>
+    <string name="reminder_saved_toast">Reminder scheduled</string>
+    <string name="reminder_removed_toast">Reminder removed</string>
+    <string name="reminder_prayer_section">Prayer-time presets (Sahl Adhan)</string>
+    <string name="reminder_quick_section">Quick presets</string>
+    <string name="reminder_after_fajr">After Fajr</string>
+    <string name="reminder_after_dhuhr">After Dhuhr</string>
+    <string name="reminder_after_asr">After Asr</string>
+    <string name="reminder_after_maghrib">After Maghrib</string>
+    <string name="reminder_in_1_hour">In 1 hour</string>
+    <string name="reminder_tonight">Tonight (8:00 PM)</string>
+    <string name="reminder_tomorrow_morning">Tomorrow (9:00 AM)</string>
+    <string name="reminder_pick_date">Pick date</string>
+    <string name="reminder_pick_time">Pick time</string>
+    <string name="reminder_repeat_section">Repeat</string>
+    <string name="repeat_none">One-time</string>
+    <string name="repeat_daily">Daily</string>
+    <string name="repeat_weekly">Weekly</string>
+    <string name="repeat_monthly">Monthly</string>
+    <string name="pin_to_shade">Pin to Notification Shade</string>
+    <string name="unpin_from_shade">Unpin from Shade</string>
+    <string name="pinned_to_shade_toast">Pinned to notification shade</string>
+    <string name="unpinned_from_shade_toast">Removed from notification shade</string>
+    <string name="notif_permission_denied">Enable notifications permission to use reminders and pinned notes</string>
+
+    <!-- Voice Notes & Images -->
+    <string name="voice_note">Voice note</string>
+    <string name="voice_record">Record voice note</string>
+    <string name="voice_recording_live">Recording voice note…</string>
+    <string name="voice_stop_save">Stop &amp; Save</string>
+    <string name="voice_play">Play</string>
+    <string name="voice_pause">Pause</string>
+    <string name="voice_transcribe">Speech to text</string>
+    <string name="voice_transcribe_prompt">Speak to transcribe into this note</string>
+    <string name="voice_transcribe_unavailable">Speech recognition is unavailable on this device</string>
+    <string name="voice_mic_permission_denied">Microphone permission is required to record voice notes</string>
+    <string name="voice_record_failed">Could not start audio recording</string>
+    <string name="attach_image">Attach image</string>
+    <string name="image_take_photo">Take photo</string>
+    <string name="image_pick_gallery">Choose from gallery</string>
+    <string name="image_attachment">Image attachment</string>
+    <string name="image_attach_failed">Could not process image</string>
+    <string name="delete_attachment">Delete attachment</string>
+
+    <!-- Google Keep Import -->
+    <string name="keep_import_title">Import from Google Keep</string>
+    <string name="keep_import_subtitle">Import a Google Takeout .zip archive or individual Keep .json file</string>
+    <string name="keep_import_success">Imported %1$d notes (%2$d skipped, %3$d new labels)</string>
+    <string name="keep_import_empty">No Google Keep notes found in the selected file</string>
+    <string name="keep_import_error">Could not import Google Keep file</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>

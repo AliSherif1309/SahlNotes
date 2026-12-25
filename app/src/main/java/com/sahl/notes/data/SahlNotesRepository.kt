@@ -4,8 +4,12 @@ import androidx.room.withTransaction
 import com.sahl.notes.domain.BackupPayload
 import com.sahl.notes.domain.BackupSerializer
 import com.sahl.notes.domain.ChecklistOrdering
+import com.sahl.notes.domain.GoogleKeepImporter
+import com.sahl.notes.domain.KeepImportSummary
+import com.sahl.notes.domain.ParsedKeepNote
 import com.sahl.notes.domain.TrashPolicy
 import kotlinx.coroutines.flow.Flow
+import java.util.Locale
 import java.util.UUID
 
 data class BackupExportResult(
@@ -21,7 +25,8 @@ data class BackupImportResult(
 
 class SahlNotesRepository(
     private val database: SahlNotesDatabase,
-    private val clock: () -> Long = { System.currentTimeMillis() }
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val onDeleteMediaPaths: (List<String>) -> Unit = {}
 ) {
     private val dao: SahlNotesDao = database.dao()
 
@@ -37,20 +42,28 @@ class SahlNotesRepository(
 
     suspend fun getNoteById(noteId: String): NoteWithDetails? = dao.getNoteById(noteId)
 
+    suspend fun getNotesWithActiveReminders(): List<NoteWithDetails> = dao.getNotesWithActiveReminders()
+
+    suspend fun getNotesPinnedToShade(): List<NoteWithDetails> = dao.getNotesPinnedToShade()
+
     suspend fun createNote(
         type: NoteType,
         initialTitle: String = "",
         initialBody: String = "",
+        initialColor: NoteColor = NoteColor.DEFAULT,
         initialLabelIds: Set<String> = emptySet(),
         initialPinned: Boolean = false,
+        initialChecklistItems: List<ChecklistItemEntity> = emptyList(),
+        initialAttachments: List<NoteAttachmentEntity> = emptyList(),
         nowMs: Long = clock()
     ): NoteEntity {
+        val noteId = UUID.randomUUID().toString()
         val note = NoteEntity(
-            id = UUID.randomUUID().toString(),
+            id = noteId,
             title = initialTitle,
             body = initialBody,
             type = type,
-            colorKey = NoteColor.DEFAULT.key,
+            colorKey = initialColor.key,
             isPinned = initialPinned,
             isArchived = false,
             isTrashed = false,
@@ -62,7 +75,16 @@ class SahlNotesRepository(
         database.withTransaction {
             dao.upsertNote(note)
             if (initialLabelIds.isNotEmpty()) {
-                dao.replaceNoteLabels(note.id, initialLabelIds)
+                dao.replaceNoteLabels(noteId, initialLabelIds)
+            }
+            if (type == NoteType.CHECKLIST && initialChecklistItems.isNotEmpty()) {
+                dao.replaceChecklistItems(
+                    noteId,
+                    ChecklistOrdering.reindexGrouped(initialChecklistItems.map { it.copy(noteId = noteId) })
+                )
+            }
+            if (initialAttachments.isNotEmpty()) {
+                dao.upsertAttachments(initialAttachments.map { it.copy(noteId = noteId) })
             }
         }
         return note
@@ -131,6 +153,71 @@ class SahlNotesRepository(
         dao.upsertNote(existing.copy(colorKey = color.key, updatedAtMs = nowMs))
     }
 
+    suspend fun setReminder(
+        noteId: String,
+        reminderAtMs: Long?,
+        repeat: ReminderRepeat,
+        nowMs: Long = clock()
+    ): NoteEntity? {
+        val existing = dao.getRawNoteById(noteId) ?: return null
+        if (existing.deleted || existing.isTrashed) return null
+        val updated = existing.copy(
+            reminderAtMs = reminderAtMs,
+            reminderRepeat = if (reminderAtMs == null) ReminderRepeat.NONE else repeat,
+            updatedAtMs = nowMs
+        )
+        dao.upsertNote(updated)
+        return updated
+    }
+
+    suspend fun setPinnedToShade(
+        noteId: String,
+        pinned: Boolean,
+        nowMs: Long = clock()
+    ): NoteWithDetails? {
+        val existing = dao.getRawNoteById(noteId) ?: return null
+        if (existing.deleted || existing.isTrashed) return null
+        dao.upsertNote(existing.copy(isPinnedToShade = pinned, updatedAtMs = nowMs))
+        return dao.getNoteById(noteId)
+    }
+
+    suspend fun addAttachment(attachment: NoteAttachmentEntity, nowMs: Long = clock()) {
+        database.withTransaction {
+            val note = dao.getRawNoteById(attachment.noteId) ?: return@withTransaction
+            if (note.deleted || note.isTrashed) return@withTransaction
+            dao.upsertAttachment(attachment)
+            dao.upsertNote(note.copy(updatedAtMs = nowMs))
+        }
+    }
+
+    suspend fun updateAttachmentTranscript(
+        attachmentId: String,
+        transcript: String,
+        nowMs: Long = clock()
+    ) {
+        database.withTransaction {
+            val existing = dao.getAttachmentById(attachmentId) ?: return@withTransaction
+            dao.upsertAttachment(existing.copy(transcript = transcript.trim(), updatedAtMs = nowMs))
+            dao.getRawNoteById(existing.noteId)?.let { note ->
+                dao.upsertNote(note.copy(updatedAtMs = nowMs))
+            }
+        }
+    }
+
+    suspend fun deleteAttachment(attachmentId: String, nowMs: Long = clock()): NoteAttachmentEntity? {
+        var removed: NoteAttachmentEntity? = null
+        database.withTransaction {
+            val existing = dao.getAttachmentById(attachmentId) ?: return@withTransaction
+            removed = existing
+            dao.deleteAttachmentById(attachmentId)
+            dao.getRawNoteById(existing.noteId)?.let { note ->
+                dao.upsertNote(note.copy(updatedAtMs = nowMs))
+            }
+        }
+        removed?.let { onDeleteMediaPaths(listOf(it.localPath)) }
+        return removed
+    }
+
     suspend fun setArchived(noteId: String, archived: Boolean, nowMs: Long = clock()) {
         val existing = dao.getRawNoteById(noteId) ?: return
         if (existing.deleted || existing.isTrashed) return
@@ -138,6 +225,9 @@ class SahlNotesRepository(
             existing.copy(
                 isArchived = archived,
                 isPinned = if (archived) false else existing.isPinned,
+                reminderAtMs = if (archived) null else existing.reminderAtMs,
+                reminderRepeat = if (archived) ReminderRepeat.NONE else existing.reminderRepeat,
+                isPinnedToShade = if (archived) false else existing.isPinnedToShade,
                 updatedAtMs = nowMs
             )
         )
@@ -152,6 +242,9 @@ class SahlNotesRepository(
                 trashedAtMs = nowMs,
                 isPinned = false,
                 isArchived = false,
+                reminderAtMs = null,
+                reminderRepeat = ReminderRepeat.NONE,
+                isPinnedToShade = false,
                 updatedAtMs = nowMs
             )
         )
@@ -178,33 +271,44 @@ class SahlNotesRepository(
     }
 
     suspend fun deleteForever(noteId: String, nowMs: Long = clock()) {
+        val paths = mutableListOf<String>()
         database.withTransaction {
+            paths.addAll(dao.getAttachmentsForNote(noteId).map { it.localPath })
+            dao.deleteAttachmentsForNote(noteId)
             dao.deleteChecklistItemsForNote(noteId)
             dao.deleteCrossRefsForNote(noteId)
             dao.tombstoneNote(noteId, nowMs)
         }
+        if (paths.isNotEmpty()) onDeleteMediaPaths(paths)
     }
 
     suspend fun emptyTrash(nowMs: Long = clock()): Int {
         var count = 0
+        val paths = mutableListOf<String>()
         database.withTransaction {
             val trashed = dao.getNonDeletedTrashedNotes()
             for (note in trashed) {
+                paths.addAll(dao.getAttachmentsForNote(note.id).map { it.localPath })
+                dao.deleteAttachmentsForNote(note.id)
                 dao.deleteChecklistItemsForNote(note.id)
                 dao.deleteCrossRefsForNote(note.id)
                 dao.tombstoneNote(note.id, nowMs)
                 count++
             }
         }
+        if (paths.isNotEmpty()) onDeleteMediaPaths(paths)
         return count
     }
 
     suspend fun purgeExpiredTrash(nowMs: Long = clock()): Int {
         var purged = 0
+        val paths = mutableListOf<String>()
         database.withTransaction {
             val trashed = dao.getNonDeletedTrashedNotes()
             for (note in trashed) {
                 if (TrashPolicy.isExpired(note, nowMs)) {
+                    paths.addAll(dao.getAttachmentsForNote(note.id).map { it.localPath })
+                    dao.deleteAttachmentsForNote(note.id)
                     dao.deleteChecklistItemsForNote(note.id)
                     dao.deleteCrossRefsForNote(note.id)
                     dao.tombstoneNote(note.id, nowMs)
@@ -212,6 +316,7 @@ class SahlNotesRepository(
                 }
             }
         }
+        if (paths.isNotEmpty()) onDeleteMediaPaths(paths)
         return purged
     }
 
@@ -269,6 +374,7 @@ class SahlNotesRepository(
     suspend fun exportBackupJson(nowMs: Long = clock()): BackupExportResult {
         val notes = dao.getAllNotesRaw()
         val checklistItems = dao.getAllChecklistItemsRaw()
+        val attachments = dao.getAllAttachmentsRaw()
         val labels = dao.getAllLabelsRaw()
         val crossRefs = dao.getAllCrossRefsRaw()
         val payload = BackupPayload(
@@ -276,7 +382,8 @@ class SahlNotesRepository(
             notes = notes,
             checklistItems = checklistItems,
             labels = labels,
-            noteLabels = crossRefs
+            noteLabels = crossRefs,
+            attachments = attachments
         )
         return BackupExportResult(
             json = BackupSerializer.toJson(payload),
@@ -303,6 +410,7 @@ class SahlNotesRepository(
 
             val existingNotes = dao.getAllNotesRaw().associateBy { it.id }
             val checklistByNote = payload.checklistItems.groupBy { it.noteId }
+            val attachmentsByNote = payload.attachments.groupBy { it.noteId }
             val refsByNote = payload.noteLabels.groupBy { it.noteId }
 
             for (note in payload.notes) {
@@ -311,6 +419,10 @@ class SahlNotesRepository(
                     dao.upsertNote(note)
                     val items = checklistByNote[note.id].orEmpty()
                     dao.replaceChecklistItems(note.id, ChecklistOrdering.reindexGrouped(items))
+                    val noteAttachments = attachmentsByNote[note.id].orEmpty()
+                    if (noteAttachments.isNotEmpty()) {
+                        dao.replaceAttachments(note.id, noteAttachments)
+                    }
                     val validLabelIds = refsByNote[note.id]
                         .orEmpty()
                         .map { it.labelId }
@@ -323,6 +435,96 @@ class SahlNotesRepository(
         return BackupImportResult(
             importedNotes = importedNotes,
             importedLabels = importedLabels
+        )
+    }
+
+    suspend fun importGoogleKeepNotes(
+        parsedNotes: List<ParsedKeepNote>,
+        nowMs: Long = clock()
+    ): KeepImportSummary {
+        var imported = 0
+        var skipped = 0
+        var createdLabels = 0
+        database.withTransaction {
+            val existingFingerprints = dao.getAllNonDeletedNotesWithDetails()
+                .mapTo(HashSet()) { existing ->
+                    GoogleKeepImporter.dedupKeyForExisting(
+                        type = existing.note.type,
+                        title = existing.note.title,
+                        body = existing.note.body,
+                        checklistItems = existing.checklistItems,
+                        createdAtMs = existing.note.createdAtMs
+                    )
+                }
+
+            val labelByLowerName = dao.getActiveLabels()
+                .associateBy { it.name.trim().lowercase(Locale.ROOT) }
+                .toMutableMap()
+
+            for (keepNote in parsedNotes) {
+                val fingerprint = keepNote.dedupKey()
+                if (!existingFingerprints.add(fingerprint)) {
+                    skipped++
+                    continue
+                }
+
+                val noteId = UUID.randomUUID().toString()
+                val entity = NoteEntity(
+                    id = noteId,
+                    title = keepNote.title,
+                    body = keepNote.body,
+                    type = keepNote.type,
+                    colorKey = keepNote.color.key,
+                    isPinned = keepNote.isPinned,
+                    isArchived = keepNote.isArchived,
+                    isTrashed = keepNote.isTrashed,
+                    trashedAtMs = if (keepNote.isTrashed) keepNote.updatedAtMs else null,
+                    createdAtMs = keepNote.createdAtMs,
+                    updatedAtMs = keepNote.updatedAtMs,
+                    deleted = false
+                )
+                dao.upsertNote(entity)
+
+                if (keepNote.type == NoteType.CHECKLIST && keepNote.checklistItems.isNotEmpty()) {
+                    val items = keepNote.checklistItems.mapIndexed { idx, item ->
+                        ChecklistItemEntity(
+                            id = UUID.randomUUID().toString(),
+                            noteId = noteId,
+                            text = item.text,
+                            isChecked = item.isChecked,
+                            position = idx,
+                            updatedAtMs = keepNote.updatedAtMs
+                        )
+                    }
+                    dao.replaceChecklistItems(noteId, ChecklistOrdering.reindexGrouped(items))
+                }
+
+                val noteLabelIds = mutableListOf<String>()
+                for (rawLabel in keepNote.labels) {
+                    val key = rawLabel.trim().lowercase(Locale.ROOT)
+                    if (key.isEmpty()) continue
+                    val label = labelByLowerName[key] ?: LabelEntity(
+                        id = UUID.randomUUID().toString(),
+                        name = rawLabel.trim(),
+                        updatedAtMs = nowMs,
+                        deleted = false
+                    ).also {
+                        dao.upsertLabel(it)
+                        labelByLowerName[key] = it
+                        createdLabels++
+                    }
+                    noteLabelIds.add(label.id)
+                }
+                if (noteLabelIds.isNotEmpty()) {
+                    dao.replaceNoteLabels(noteId, noteLabelIds)
+                }
+                imported++
+            }
+        }
+        return KeepImportSummary(
+            importedNotes = imported,
+            skippedDuplicates = skipped,
+            createdLabels = createdLabels
         )
     }
 }

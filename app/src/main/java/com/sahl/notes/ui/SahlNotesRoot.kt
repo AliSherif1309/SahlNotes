@@ -271,6 +271,7 @@ fun SahlNotesRoot(
                         onOpenNote = viewModel::openNote,
                         onCreateNote = viewModel::createAndOpenNote,
                         onTogglePin = viewModel::togglePin,
+                        onTogglePinToShade = viewModel::setPinnedToShade,
                         onSetColor = viewModel::setColor,
                         onToggleNoteLabel = viewModel::toggleNoteLabel,
                         onCreateLabelForNote = { noteId, name ->
@@ -316,6 +317,7 @@ fun SahlNotesRoot(
                         onSelectLanguage = onLanguageChanged,
                         onExportBackupJson = viewModel::exportBackupJson,
                         onImportBackupJson = viewModel::importBackupJson,
+                        onImportGoogleKeepBytes = viewModel::importGoogleKeepBytes,
                         onCheckForUpdates = viewModel::checkForUpdates,
                         onBack = viewModel::returnHome
                     )
