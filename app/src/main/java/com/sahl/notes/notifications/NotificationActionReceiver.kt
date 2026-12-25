@@ -11,11 +11,25 @@ import kotlinx.coroutines.launch
 
 class NotificationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action ?: return
+        val appContext = context.applicationContext
+
+        if (action == ACTION_QUICK_NOTE_REPLY) {
+            val pending = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    val repo = (appContext as SahlNotesApp).repository
+                    QuickNoteReplyHandler.handleReply(appContext, repo, intent)
+                } finally {
+                    pending.finish()
+                }
+            }
+            return
+        }
+
         val noteId = intent.getStringExtra(EXTRA_NOTE_ID)?.trim().orEmpty()
         if (noteId.isEmpty()) return
-        val action = intent.action ?: return
         val pending = goAsync()
-        val appContext = context.applicationContext
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -59,5 +73,6 @@ class NotificationActionReceiver : BroadcastReceiver() {
         const val ACTION_SNOOZE_30M = "com.sahl.notes.action.NOTIF_SNOOZE_30M"
         const val ACTION_PIN_TO_SHADE = "com.sahl.notes.action.NOTIF_PIN_TO_SHADE"
         const val ACTION_UNPIN_SHADE = "com.sahl.notes.action.NOTIF_UNPIN_SHADE"
+        const val ACTION_QUICK_NOTE_REPLY = "com.sahl.notes.action.QUICK_NOTE_REPLY"
     }
 }

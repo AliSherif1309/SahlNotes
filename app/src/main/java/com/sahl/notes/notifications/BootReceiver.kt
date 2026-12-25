@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.sahl.notes.SahlNotesApp
+import com.sahl.notes.widget.SahlNotesWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -24,6 +25,7 @@ class BootReceiver : BroadcastReceiver() {
             try {
                 val repo = (appContext as SahlNotesApp).repository
                 ReminderScheduler.rescheduleAll(appContext, repo)
+                SahlNotesWidgetProvider.refreshAllNow(appContext)
             } finally {
                 pending.finish()
             }

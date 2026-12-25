@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import com.sahl.notes.data.AppPrefs
+import com.sahl.notes.data.NoteType
 import com.sahl.notes.media.VoicePlayerController
 import com.sahl.notes.notifications.SahlNotif
 import com.sahl.notes.ui.NotesViewModel
@@ -18,7 +19,8 @@ import com.sahl.notes.ui.theme.SahlNotesTheme
 class MainActivity : ComponentActivity() {
 
     private val viewModel: NotesViewModel by viewModels {
-        NotesViewModel.Factory(application, (application as SahlNotesApp).repository)
+        val app = application as SahlNotesApp
+        NotesViewModel.Factory(application, app.repository, app.cloudSyncManager)
     }
 
     override fun attachBaseContext(newBase: Context) {
@@ -67,6 +69,16 @@ class MainActivity : ComponentActivity() {
         if (openNoteId.isNotEmpty()) {
             viewModel.openNote(openNoteId)
             intent?.removeExtra(SahlNotif.EXTRA_OPEN_NOTE_ID)
+            return
+        }
+        val quickCreate = intent?.getStringExtra(SahlNotif.EXTRA_QUICK_CREATE)?.trim().orEmpty()
+        if (quickCreate.isNotEmpty()) {
+            intent?.removeExtra(SahlNotif.EXTRA_QUICK_CREATE)
+            when (quickCreate) {
+                SahlNotif.QUICK_CREATE_NOTE -> viewModel.createAndOpenNote(NoteType.TEXT)
+                SahlNotif.QUICK_CREATE_CHECKLIST -> viewModel.createAndOpenNote(NoteType.CHECKLIST)
+                SahlNotif.QUICK_CREATE_VOICE -> viewModel.createAndOpenNote(NoteType.TEXT, autoStartVoice = true)
+            }
         }
     }
 }

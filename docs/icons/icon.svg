@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="SahlNotes">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="35%" r="72%">
+      <stop offset="0%" stop-color="#145C4B"/>
+      <stop offset="60%" stop-color="#0C352B"/>
+      <stop offset="100%" stop-color="#091E18"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="15%" y1="15%" x2="85%" y2="85%">
+      <stop offset="0%" stop-color="#F7D87C"/>
+      <stop offset="50%" stop-color="#E5BC54"/>
+      <stop offset="100%" stop-color="#B88922"/>
+    </linearGradient>
+    <linearGradient id="penGold" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#C7962E"/>
+      <stop offset="50%" stop-color="#E5BC54"/>
+      <stop offset="100%" stop-color="#F7D87C"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded dark-emerald tile background -->
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+
+  <!-- Subtle 8-point geometric watermark -->
+  <g fill="none" stroke="#FFF8E7" stroke-opacity="0.06" stroke-width="5">
+    <rect x="96" y="96" width="320" height="320" rx="22"/>
+    <rect x="96" y="96" width="320" height="320" rx="22" transform="rotate(45 256 256)"/>
+  </g>
+
+  <!-- SahlNotes icon scaled from 108x108 launcher vector -->
+  <g transform="translate(24, 24) scale(4.296296)">
+    <!-- Signature Sahl Gold Inner Seal Rim -->
+    <path d="M37,19h34a18,18 0,0 1,18 18v34a18,18 0,0 1,-18 18h-34a18,18 0,0 1,-18 -18v-34a18,18 0,0 1,18 -18z"
+          fill="none" stroke="url(#gold)" stroke-width="2.6" stroke-opacity="0.94"/>
+    <!-- Top Signature Jewel Dot -->
+    <circle cx="54" cy="19" r="2.4" fill="#F7D36A"/>
+
+    <!-- Crisp Pearl-White Rounded Note Page with Folded Top-Right Corner -->
+    <path d="M39,31L57,31L69,43L69,72A4,4 0,0 1,65 76L39,76A4,4 0,0 1,35 72L35,35A4,4 0,0 1,39 31Z"
+          fill="#FFF8E7"/>
+    <!-- Folded Corner Flap -->
+    <path d="M57,31L57,39A4,4 0,0 0,61 43L69,43Z"
+          fill="#DDD1B4"/>
+
+    <!-- Two Clean Note Lines -->
+    <path d="M42,48L59,48M42,56L54,56"
+          fill="none" stroke="#0E2A22" stroke-width="2.7" stroke-linecap="round"/>
+
+    <!-- Subtle Emerald Cutout Backing for Pen Separation -->
+    <path d="M55.5,70.5L57.8,62.4L71.2,49.0A3.4,3.4 0,0 1,76.0 53.8L62.6,67.2Z"
+          fill="#091E18" stroke="#091E18" stroke-width="2.4" stroke-linejoin="round"/>
+
+    <!-- Sleek Sahl Gold Pen Accent -->
+    <path d="M56.5,69.5L58.5,63.5L71.5,50.5A2.8,2.8 0,0 1,75.5 54.5L62.5,67.5Z"
+          fill="url(#penGold)"/>
+    <!-- Pen Collar Accent Line -->
+    <line x1="68.5" y1="53.5" x2="72.5" y2="57.5" stroke="#091E18" stroke-width="1.4"/>
+  </g>
+</svg>

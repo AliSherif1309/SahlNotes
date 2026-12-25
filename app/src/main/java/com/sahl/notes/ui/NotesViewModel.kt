@@ -1,5 +1,6 @@
 package com.sahl.notes.ui
 
+import android.app.Activity
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -29,6 +30,9 @@ import com.sahl.notes.media.MediaStorage
 import com.sahl.notes.media.VoicePlayerController
 import com.sahl.notes.notifications.ReminderScheduler
 import com.sahl.notes.notifications.SahlNotif
+import com.sahl.notes.sync.CloudSyncManager
+import com.sahl.notes.sync.CloudSyncStatus
+import com.sahl.notes.widget.SahlNotesWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -56,7 +60,11 @@ sealed class NotesFilter {
 
 sealed class ScreenRoute {
     data object Home : ScreenRoute()
-    data class Editor(val noteId: String, val isNewlyCreated: Boolean = false) : ScreenRoute()
+    data class Editor(
+        val noteId: String,
+        val isNewlyCreated: Boolean = false,
+        val autoStartVoice: Boolean = false
+    ) : ScreenRoute()
     data object Labels : ScreenRoute()
     data object Settings : ScreenRoute()
 }
@@ -103,7 +111,8 @@ data class HomeUiState(
 
 class NotesViewModel(
     application: Application,
-    private val repository: SahlNotesRepository
+    private val repository: SahlNotesRepository,
+    private val cloudSyncManager: CloudSyncManager
 ) : AndroidViewModel(application) {
 
     private val _destination = MutableStateFlow(NavDestination.NOTES)
@@ -111,6 +120,7 @@ class NotesViewModel(
     private val _searchQuery = MutableStateFlow("")
     private val _isGridView = MutableStateFlow(AppPrefs.isGridView(application))
     private val _gentleRemembrance = MutableStateFlow(AppPrefs.isGentleRemembranceEnabled(application))
+    private val _stickyQuickAdd = MutableStateFlow(AppPrefs.isStickyQuickAddEnabled(application))
     private val _language = MutableStateFlow(AppPrefs.getLanguage(application))
     private val _screen = MutableStateFlow<ScreenRoute>(ScreenRoute.Home)
     private val _updaterState = MutableStateFlow<UpdaterUiState>(UpdaterUiState.Idle)
@@ -119,6 +129,8 @@ class NotesViewModel(
     val screen: StateFlow<ScreenRoute> = _screen.asStateFlow()
     val language: StateFlow<AppLanguage> = _language.asStateFlow()
     val gentleRemembranceEnabled: StateFlow<Boolean> = _gentleRemembrance.asStateFlow()
+    val stickyQuickAddEnabled: StateFlow<Boolean> = _stickyQuickAdd.asStateFlow()
+    val cloudSyncStatus: StateFlow<CloudSyncStatus> = cloudSyncManager.status
     val updaterState: StateFlow<UpdaterUiState> = _updaterState.asStateFlow()
     val snackbarEvents: Flow<SnackbarNotice> = _snackbarEvents.receiveAsFlow()
 
@@ -240,9 +252,39 @@ class NotesViewModel(
         AppPrefs.setGentleRemembranceEnabled(getApplication(), enabled)
     }
 
+    fun setStickyQuickAddEnabled(enabled: Boolean) {
+        _stickyQuickAdd.value = enabled
+        val app = getApplication<Application>()
+        AppPrefs.setStickyQuickAddEnabled(app, enabled)
+        viewModelScope.launch(Dispatchers.IO) {
+            if (enabled) {
+                SahlNotif.refreshStickyQuickAdd(app, repository)
+            } else {
+                SahlNotif.cancelStickyQuickAdd(app)
+            }
+        }
+    }
+
+    fun signInWithGoogle(activity: Activity, onComplete: (Boolean, String?) -> Unit) {
+        cloudSyncManager.signInWithGoogle(activity, onComplete)
+    }
+
+    fun syncNow(onDone: (Boolean, Boolean) -> Unit = { _, _ -> }) {
+        cloudSyncManager.syncNow(onDone)
+    }
+
+    fun signOut(onDone: () -> Unit = {}) {
+        cloudSyncManager.signOut(onDone)
+    }
+
     fun setLanguage(language: AppLanguage) {
         _language.value = language
-        AppPrefs.setLanguage(getApplication(), language)
+        val app = getApplication<Application>()
+        AppPrefs.setLanguage(app, language)
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { SahlNotif.refreshStickyQuickAdd(app, repository) }
+            runCatching { SahlNotesWidgetProvider.refreshAllNow(app) }
+        }
     }
 
     fun openLabelsScreen() {
@@ -261,7 +303,7 @@ class NotesViewModel(
         _screen.value = ScreenRoute.Editor(noteId = noteId, isNewlyCreated = false)
     }
 
-    fun createAndOpenNote(type: NoteType) {
+    fun createAndOpenNote(type: NoteType, autoStartVoice: Boolean = false) {
         viewModelScope.launch {
             val currentFilter = _filter.value
             val initialLabels = if (_destination.value == NavDestination.NOTES && currentFilter is NotesFilter.Label) {
@@ -277,7 +319,11 @@ class NotesViewModel(
                     initialPinned = initialPinned
                 )
             }
-            _screen.value = ScreenRoute.Editor(noteId = created.id, isNewlyCreated = true)
+            _screen.value = ScreenRoute.Editor(
+                noteId = created.id,
+                isNewlyCreated = true,
+                autoStartVoice = autoStartVoice
+            )
         }
     }
 
@@ -586,10 +632,11 @@ class NotesViewModel(
 
     class Factory(
         private val application: Application,
-        private val repository: SahlNotesRepository
+        private val repository: SahlNotesRepository,
+        private val cloudSyncManager: CloudSyncManager
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            NotesViewModel(application, repository) as T
+            NotesViewModel(application, repository, cloudSyncManager) as T
     }
 }
