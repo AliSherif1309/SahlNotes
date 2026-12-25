@@ -1928,17 +1928,17 @@ async function openDocumentPipSticky(noteId) {
     * { box-sizing: border-box; }
     body {
       margin: 0; padding: 14px; height: 100vh; display: flex; flex-direction: column; gap: 10px;
-      background: #091E18; color: #F3F8F5;
+      background: #0F1715; color: #EDEBE4;
       font-family: ${state.lang === 'ar' ? "'Cairo', system-ui, sans-serif" : "'Plus Jakarta Sans', system-ui, sans-serif"};
-      border-top: 3px solid #E5BC54;
+      border-top: 3px solid #E2C25B;
     }
-    .hdr { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 800; color: #E5BC54; letter-spacing: .05em; }
-    input.t { background: transparent; border: none; outline: none; color: #FFF8E7; font-size: 17px; font-weight: 800; width: 100%; }
-    textarea.b { flex: 1; background: #0E2A22; border: 1px solid #1E4D3E; border-radius: 12px; padding: 10px; color: #F3F8F5; font-size: 14px; line-height: 1.55; resize: none; outline: none; }
-    textarea.b:focus { border-color: #E5BC54; }
+    .hdr { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 800; color: #E2C25B; letter-spacing: .05em; }
+    input.t { background: transparent; border: none; outline: none; color: #EDEBE4; font-size: 17px; font-weight: 800; width: 100%; }
+    textarea.b { flex: 1; background: #18221F; border: 1px solid #2A3531; border-radius: 12px; padding: 10px; color: #EDEBE4; font-size: 14px; line-height: 1.55; resize: none; outline: none; }
+    textarea.b:focus { border-color: #1E8A70; }
     .list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
-    .row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 9px; background: #0E2A22; }
-    .row input[type=checkbox] { accent-color: #1FD199; }
+    .row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 9px; background: #18221F; }
+    .row input[type=checkbox] { accent-color: #1E8A70; }
     .row.done span { text-decoration: line-through; opacity: .55; }
   `;
   pipWin.document.head.appendChild(style);
