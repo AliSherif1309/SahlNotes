@@ -89,6 +89,7 @@ import com.sahl.notes.domain.NoteRevisionHelper
 import com.sahl.notes.domain.NoteTemplates
 import com.sahl.notes.domain.RichNoteParser
 import com.sahl.notes.domain.TemplateId
+import com.sahl.notes.ui.theme.EmeraldAccent
 import com.sahl.notes.ui.theme.EmeraldBackground
 import com.sahl.notes.ui.theme.EmeraldBorder
 import com.sahl.notes.ui.theme.EmeraldChip
@@ -626,8 +627,8 @@ fun VersionHistorySheet(
                                                 onRestore(rev)
                                             },
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = GoldAccent,
-                                                contentColor = EmeraldBackground
+                                                containerColor = EmeraldAccent,
+                                                contentColor = Color.White
                                             ),
                                             shape = RoundedCornerShape(10.dp),
                                             modifier = Modifier.fillMaxWidth()

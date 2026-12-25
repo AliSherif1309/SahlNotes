@@ -125,9 +125,10 @@ import com.sahl.notes.ui.theme.EmeraldSurface
 import com.sahl.notes.ui.theme.EmeraldSurfaceElevated
 import com.sahl.notes.ui.theme.GoldAccent
 import com.sahl.notes.ui.theme.GoldAccentDim
-import com.sahl.notes.ui.theme.GoldButtonFill
-import com.sahl.notes.ui.theme.GoldButtonInk
+import com.sahl.notes.ui.theme.LocalSahlPalette
 import com.sahl.notes.ui.theme.MintConfirm
+import com.sahl.notes.ui.theme.PrimaryFill
+import com.sahl.notes.ui.theme.PrimaryInk
 import com.sahl.notes.ui.theme.TextMuted
 import com.sahl.notes.ui.theme.TextPrimary
 import com.sahl.notes.ui.theme.TextSecondary
@@ -227,20 +228,17 @@ fun SahlPillToggle(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalSahlPalette.current
     val trackColor by animateColorAsState(
-        targetValue = if (checked) EmeraldAccent else EmeraldSurfaceElevated,
+        targetValue = if (checked) EmeraldAccent else palette.switchOff,
         label = "sahl_toggle_track"
     )
-    val thumbColor by animateColorAsState(
-        targetValue = if (checked) Color.White else TextSecondary,
-        label = "sahl_toggle_thumb"
-    )
     val borderColor by animateColorAsState(
-        targetValue = if (checked) EmeraldAccent else EmeraldBorder,
+        targetValue = if (checked) GoldAccent else Color.Transparent,
         label = "sahl_toggle_border"
     )
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 22.dp else 2.dp,
+        targetValue = if (checked) 22.dp else 3.dp,
         label = "sahl_toggle_offset"
     )
 
@@ -250,7 +248,7 @@ fun SahlPillToggle(
             .height(28.dp)
             .clip(CircleShape)
             .background(trackColor)
-            .border(1.dp, borderColor, CircleShape)
+            .border(1.5.dp, borderColor, CircleShape)
             .clickable { onCheckedChange(!checked) },
         contentAlignment = Alignment.CenterStart
     ) {
@@ -259,7 +257,7 @@ fun SahlPillToggle(
                 .offset(x = thumbOffset)
                 .size(22.dp)
                 .clip(CircleShape)
-                .background(thumbColor)
+                .background(Color.White)
         )
     }
 }
@@ -285,7 +283,7 @@ fun NoteCard(
     val highlightBg = GoldAccentDim
     val highlightFg = GoldAccent
     val borderColor = when {
-        isSelected -> GoldButtonFill
+        isSelected -> EmeraldAccent
         note.isLocked -> GoldAccent.copy(alpha = 0.65f)
         note.isPinned -> GoldAccent.copy(alpha = 0.55f)
         else -> color.borderColor()
@@ -361,15 +359,15 @@ fun NoteCard(
                             modifier = Modifier
                                 .size(20.dp)
                                 .clip(CircleShape)
-                                .background(if (isSelected) GoldButtonFill else EmeraldSurfaceElevated)
-                                .border(1.5.dp, if (isSelected) GoldButtonFill else EmeraldBorder, CircleShape),
+                                .background(if (isSelected) PrimaryFill else EmeraldSurfaceElevated)
+                                .border(1.5.dp, if (isSelected) PrimaryFill else EmeraldBorder, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             if (isSelected) {
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = null,
-                                    tint = GoldButtonInk,
+                                    tint = PrimaryInk,
                                     modifier = Modifier.size(13.dp)
                                 )
                             }

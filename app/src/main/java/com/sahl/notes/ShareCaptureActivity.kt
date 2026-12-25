@@ -79,6 +79,8 @@ import com.sahl.notes.domain.SharedNotePayload
 import com.sahl.notes.media.MediaStorage
 import com.sahl.notes.notifications.SahlNotif
 import com.sahl.notes.ui.components.sahlTextFieldColors
+import androidx.compose.ui.graphics.Color
+import com.sahl.notes.ui.theme.EmeraldAccent
 import com.sahl.notes.ui.theme.EmeraldBackground
 import com.sahl.notes.ui.theme.EmeraldBorder
 import com.sahl.notes.ui.theme.EmeraldChip
@@ -287,9 +289,9 @@ private fun ShareCaptureSheet(
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = EmeraldChip,
                         labelColor = TextSecondary,
-                        selectedContainerColor = GoldAccent,
-                        selectedLabelColor = EmeraldBackground,
-                        selectedLeadingIconColor = EmeraldBackground
+                        selectedContainerColor = EmeraldAccent,
+                        selectedLabelColor = Color.White,
+                        selectedLeadingIconColor = Color.White
                     )
                 )
                 FilterChip(
@@ -302,9 +304,9 @@ private fun ShareCaptureSheet(
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = EmeraldChip,
                         labelColor = TextSecondary,
-                        selectedContainerColor = GoldAccent,
-                        selectedLabelColor = EmeraldBackground,
-                        selectedLeadingIconColor = EmeraldBackground
+                        selectedContainerColor = EmeraldAccent,
+                        selectedLabelColor = Color.White,
+                        selectedLeadingIconColor = Color.White
                     )
                 )
             }
@@ -393,8 +395,8 @@ private fun ShareCaptureSheet(
                             colors = FilterChipDefaults.filterChipColors(
                                 containerColor = EmeraldChip,
                                 labelColor = TextSecondary,
-                                selectedContainerColor = GoldAccent,
-                                selectedLabelColor = EmeraldBackground
+                                selectedContainerColor = EmeraldAccent,
+                                selectedLabelColor = Color.White
                             )
                         )
                     }
@@ -431,8 +433,8 @@ private fun ShareCaptureSheet(
                     },
                     enabled = !isSaving,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = GoldAccent,
-                        contentColor = EmeraldBackground
+                        containerColor = EmeraldAccent,
+                        contentColor = Color.White
                     ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier

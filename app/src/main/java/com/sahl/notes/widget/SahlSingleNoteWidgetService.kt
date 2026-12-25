@@ -83,12 +83,12 @@ class SahlSingleNoteWidgetService : RemoteViewsService() {
                 setTextViewText(R.id.widget_single_item_check, "$prefix$checkSymbol")
                 setTextColor(
                     R.id.widget_single_item_check,
-                    if (item.isChecked) 0xFF1E8A70.toInt() else 0xFFD4AF37.toInt()
+                    if (item.isChecked) 0xFF1E8A70.toInt() else 0xFFE2C25B.toInt()
                 )
                 setTextViewText(R.id.widget_single_item_text, item.text)
                 setTextColor(
                     R.id.widget_single_item_text,
-                    if (item.isChecked) 0xFF7B8983.toInt() else 0xFFE9EEEB.toInt()
+                    if (item.isChecked) 0xFF7B8983.toInt() else 0xFFEDEBE4.toInt()
                 )
                 setInt(
                     R.id.widget_single_item_text,

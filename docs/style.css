@@ -1,35 +1,37 @@
 /* ==========================================================================
-   SahlNotes Web PWA — SahlTasks-Matched Dark Emerald & Gold Palette + RTL
+   SahlNotes Web PWA — Canonical Classic SahlOS Palette (SahlAdhan & SahlTasks)
    ========================================================================== */
 
 :root {
-  --bg: #0E1513;
-  --bg-elevated: #131B18;
-  --surface: #17201D;
+  --bg: #0F1715;
+  --bg-elevated: #141E1B;
+  --surface: #18221F;
   --surface-2: #1E2925;
   --surface-hover: #22302B;
   --surface-active: #16342A;
-  --border: rgba(212, 175, 55, 0.22);
-  --border-subtle: rgba(233, 238, 235, 0.09);
-  --border-strong: rgba(212, 175, 55, 0.45);
+  --border: rgba(226, 194, 91, 0.22);
+  --border-subtle: rgba(237, 235, 228, 0.09);
+  --border-strong: rgba(226, 194, 91, 0.45);
   --emerald-border: #2A3531;
+  --emerald-dark: #0A2A23;
+  --switch-off: #2B3A35;
 
-  --gold: #D4AF37;
-  --gold-bright: #E5BC54;
-  --gold-soft: rgba(212, 175, 55, 0.14);
+  --gold: #E2C25B;
+  --gold-bright: #E2C25B;
+  --gold-soft: rgba(226, 194, 91, 0.14);
   --mint: #1E8A70;
   --mint-soft: #16342A;
   --danger: #EF7B7B;
   --danger-soft: #3A1D1D;
   --warn: #E7A15B;
 
-  --text: #E9EEEB;
-  --text-muted: #9AA7A1;
+  --text: #EDEBE4;
+  --text-muted: #9BA8A3;
   --text-subtle: #7B8983;
-  --text-on-gold: #0E1513;
+  --text-on-primary: #FFFFFF;
 
   /* 6 Dark Note Colors (matching Android NoteColor enum exactly) */
-  --note-default-bg: #17201D;
+  --note-default-bg: #18221F;
   --note-default-border: #2A3531;
   --note-gold-bg: #2B2614;
   --note-gold-border: #5D5127;
@@ -44,24 +46,26 @@
 
   --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.25);
   --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.44);
-  --ring: 0 0 0 2px rgba(212, 175, 55, 0.45);
+  --ring: 0 0 0 2px rgba(30, 138, 112, 0.45);
   color-scheme: dark;
 }
 
-/* SahlTasks-Matched Light Mode (Warm Parchment + Crisp White + Deep Emerald) */
+/* Classic SahlOS Light Mode (Warm Parchment + Crisp White + Deep Emerald) */
 [data-theme="light"] {
-  --bg: #F4F1EA;
+  --bg: #F7F5EE;
   --bg-elevated: #EFECE3;
   --surface: #FFFFFF;
   --surface-2: #F9F7F2;
   --surface-hover: #EFECE3;
   --surface-active: #E2F2EA;
   --border: rgba(11, 93, 75, 0.22);
-  --border-subtle: rgba(29, 36, 33, 0.10);
-  --border-strong: rgba(181, 140, 24, 0.50);
+  --border-subtle: rgba(27, 42, 38, 0.10);
+  --border-strong: rgba(212, 175, 55, 0.50);
   --emerald-border: #DDD8CC;
+  --emerald-dark: #073D32;
+  --switch-off: #D5DCD9;
 
-  --gold: #B58C18;
+  --gold: #D4AF37;
   --gold-bright: #94700D;
   --gold-soft: #FFF4D6;
   --mint: #0B5D4B;
@@ -70,10 +74,10 @@
   --danger-soft: #F8E3E3;
   --warn: #B5621A;
 
-  --text: #1D2421;
-  --text-muted: #68716C;
-  --text-subtle: #7E8782;
-  --text-on-gold: #0E1513;
+  --text: #1B2A26;
+  --text-muted: #5E6B66;
+  --text-subtle: #7B8983;
+  --text-on-primary: #FFFFFF;
 
   --note-default-bg: #FFFFFF;
   --note-default-border: #DDD8CC;
@@ -88,8 +92,8 @@
   --note-plum-bg: #F4EFFA;
   --note-plum-border: #D0BEE6;
 
-  --shadow-sm: 0 2px 8px rgba(29, 36, 33, 0.08);
-  --shadow-md: 0 12px 30px rgba(29, 36, 33, 0.14);
+  --shadow-sm: 0 2px 8px rgba(27, 42, 38, 0.08);
+  --shadow-md: 0 12px 30px rgba(27, 42, 38, 0.14);
   --ring: 0 0 0 2px rgba(11, 93, 75, 0.35);
   color-scheme: light;
 }
@@ -438,7 +442,7 @@ button {
   border-radius: 14px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: #FFFDF7;
-  color: #0E1513;
+  color: #0F1715;
   font-weight: 700;
   font-size: 0.95rem;
   box-shadow: var(--shadow-sm);
@@ -582,9 +586,9 @@ button {
   color: var(--text);
 }
 .nav-item.active {
-  background: var(--surface-2);
-  color: var(--gold);
-  border-color: var(--border);
+  background: var(--mint-soft);
+  color: var(--mint);
+  border-color: rgba(30, 138, 112, 0.35);
 }
 
 .nav-icon {
@@ -607,7 +611,7 @@ button {
   font-weight: 700;
 }
 .nav-item.active .nav-count {
-  color: var(--gold);
+  color: var(--mint);
 }
 
 .nav-divider {
@@ -762,7 +766,7 @@ button {
   gap: 12px;
   padding: 14px 22px;
   border-bottom: 1px solid var(--border-subtle);
-  background: rgba(14, 21, 19, 0.88);
+  background: rgba(15, 23, 21, 0.88);
   backdrop-filter: blur(10px);
   z-index: 20;
   flex-wrap: wrap;
@@ -863,7 +867,7 @@ button {
   top: 0;
   z-index: 15;
   padding: 14px 22px 10px;
-  background: linear-gradient(180deg, rgba(14, 21, 19, 0.96) 80%, rgba(14, 21, 19, 0));
+  background: linear-gradient(180deg, rgba(15, 23, 21, 0.96) 80%, rgba(15, 23, 21, 0));
 }
 
 .quick-capture-card {
@@ -871,7 +875,7 @@ button {
   margin: 0 auto;
   border-radius: 18px;
   border: 1px solid var(--border-strong);
-  background: linear-gradient(135deg, #1E2925 0%, #17201D 100%);
+  background: linear-gradient(135deg, #1E2925 0%, #18221F 100%);
   box-shadow: var(--shadow-md);
   padding: 12px 14px;
   display: flex;
@@ -910,8 +914,8 @@ button {
   border-radius: 8px;
 }
 .qc-tab.active {
-  background: var(--gold);
-  color: var(--text-on-gold);
+  background: var(--mint);
+  color: var(--text-on-primary);
 }
 
 .qc-title-input {
@@ -1243,8 +1247,8 @@ button {
 
 .btn-primary {
   border: none;
-  background: var(--gold);
-  color: var(--text-on-gold);
+  background: var(--mint);
+  color: var(--text-on-primary);
   font-weight: 800;
   border-radius: 11px;
   padding: 9px 15px;
@@ -1299,9 +1303,9 @@ button {
   color: var(--text);
 }
 .chip-btn.active {
-  background: var(--gold);
-  color: var(--text-on-gold);
-  border-color: var(--gold);
+  background: var(--mint);
+  color: var(--text-on-primary);
+  border-color: var(--mint);
 }
 .chip-btn.danger-chip {
   color: var(--danger);
@@ -1773,9 +1777,9 @@ button {
   color: var(--text);
 }
 .smart-chip.active {
-  background: var(--gold);
-  border-color: var(--gold);
-  color: var(--text-on-gold);
+  background: var(--mint);
+  border-color: var(--mint);
+  color: var(--text-on-primary);
 }
 
 .checklist-progress-row {
@@ -1797,7 +1801,7 @@ button {
 .checklist-progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: var(--gold);
+  background: var(--mint);
   transition: width 0.2s ease, background 0.2s ease;
 }
 .checklist-progress-fill.complete {

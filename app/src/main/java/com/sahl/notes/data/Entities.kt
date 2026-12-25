@@ -53,7 +53,7 @@ enum class NoteColor(
 ) {
     DEFAULT(
         key = "default",
-        backgroundHex = 0xFF17201D,
+        backgroundHex = 0xFF18221F,
         borderHex = 0xFF2A3531,
         swatchHex = 0xFF1E8A70,
         lightBackgroundHex = 0xFFFFFFFF,

@@ -4,11 +4,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 
-// Brand constants (fixed across themes, matching SahlTasks/SahlUi.kt)
-val EmeraldBrand = Color(0xFF0B5D4B)          // SahlUi.EMERALD
-val EmeraldDeep = Color(0xFF073D32)           // SahlUi.EMERALD_DEEP (drawer header)
-val GoldButtonFill = Color(0xFFD4AF37)        // SahlUi.GOLD (always crisp gold for primary pills)
-val GoldButtonInk = Color(0xFF0E1513)         // High-contrast ink on gold pill buttons
+// Brand constants (fixed across themes, matching SahlAdhan & SahlTasks classic SahlOS palette)
+val EmeraldBrand = Color(0xFF0B5D4B)          // Light primary emerald
+val EmeraldDeep = Color(0xFF0A2A23)           // Canonical Sahl emerald dark (drawer header)
+val PrimaryFill: Color                        // Primary CTA / FAB / Save button fill
+    @Composable @ReadOnlyComposable get() = LocalSahlPalette.current.green
+val PrimaryInk = Color.White                  // Crisp white text/icon on emerald primary fills
 
 // Dynamic Light/Dark palette tokens matching SahlTasks/SahlUi.kt Palette(dark)
 val EmeraldAccent: Color

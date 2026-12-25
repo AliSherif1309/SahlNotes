@@ -70,13 +70,13 @@ import com.sahl.notes.data.NoteWithDetails
 import com.sahl.notes.data.SahlTasksHandoff
 import com.sahl.notes.export.NotePdfExporter
 import com.sahl.notes.security.BiometricVault
+import com.sahl.notes.ui.theme.EmeraldAccent
 import com.sahl.notes.ui.theme.EmeraldBanner
 import com.sahl.notes.ui.theme.EmeraldBorder
 import com.sahl.notes.ui.theme.EmeraldDeep
 import com.sahl.notes.ui.theme.EmeraldSoft
 import com.sahl.notes.ui.theme.EmeraldSurface
 import com.sahl.notes.ui.theme.GoldAccent
-import com.sahl.notes.ui.theme.GoldButtonFill
 import com.sahl.notes.ui.theme.LocalSahlPalette
 import com.sahl.notes.ui.theme.TextPrimary
 import com.sahl.notes.ui.theme.TextSecondary
@@ -201,9 +201,9 @@ fun SahlNotesRoot(
     val drawerItemColors = NavigationDrawerItemDefaults.colors(
         selectedContainerColor = EmeraldSoft,
         unselectedContainerColor = Color.Transparent,
-        selectedIconColor = GoldAccent,
+        selectedIconColor = EmeraldAccent,
         unselectedIconColor = TextSecondary,
-        selectedTextColor = GoldAccent,
+        selectedTextColor = EmeraldAccent,
         unselectedTextColor = TextPrimary
     )
 
@@ -241,7 +241,7 @@ fun SahlNotesRoot(
                             Text(
                                 text = "${stringResource(R.string.drawer_tagline)} · v${BuildConfig.VERSION_NAME}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = GoldButtonFill
+                                color = GoldAccent
                             )
                         }
                         IconButton(
@@ -524,7 +524,7 @@ fun SahlNotesRoot(
                     snackbarData = data,
                     containerColor = EmeraldBanner,
                     contentColor = bannerInk,
-                    actionColor = GoldButtonFill,
+                    actionColor = EmeraldAccent,
                     shape = RoundedCornerShape(16.dp)
                 )
             }
