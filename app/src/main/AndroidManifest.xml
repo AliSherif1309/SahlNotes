@@ -1,13 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Used exclusively for optional GitHub Releases update checks; all notes stay 100% offline-first. -->
+    <!-- Optional GitHub Releases update check; all notes, audio, images, and reminders remain 100% offline-first. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="com.sahl.permission.UNION_READ" />
 
-    <!-- Discover installed Sahl Suite companion apps via Sahl Union -->
+    <!-- Discover Sahl Suite companion apps, Sahl Adhan prayer provider, and local speech recognition -->
     <queries>
         <intent>
             <action android:name="com.sahl.action.UNION_APP" />
+        </intent>
+        <package android:name="com.sahl.adhan" />
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>
     </queries>
 
@@ -21,6 +29,16 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.SahlNotes"
         android:usesCleartextTraffic="false">
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <activity
             android:name=".MainActivity"
@@ -36,12 +54,6 @@
                 <action android:name="com.sahl.action.UNION_APP" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-            <!-- Share text from other apps directly into a new note -->
-            <intent-filter android:label="@string/share_save_to_notes">
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
 
             <meta-data
                 android:name="com.sahl.union.short_label"
@@ -51,8 +63,51 @@
                 android:value="75" />
             <meta-data
                 android:name="com.sahl.union.badge_icon"
-                android:resource="@drawable/ic_notification_small" />
+                android:resource="@drawable/ic_sahl_notif" />
         </activity>
+
+        <!-- 1-tap Share Target bottom sheet for text, links, and images -->
+        <activity
+            android:name=".ShareCaptureActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/share_save_to_notes"
+            android:launchMode="singleTask"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.SahlNotes.Transparent"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".notifications.ReminderAlarmReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".notifications.NotificationActionReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".notifications.BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 

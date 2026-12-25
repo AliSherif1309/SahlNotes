@@ -1,6 +1,7 @@
 package com.sahl.notes.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -8,17 +9,26 @@ import androidx.lifecycle.viewModelScope
 import com.sahl.notes.BuildConfig
 import com.sahl.notes.data.AppLanguage
 import com.sahl.notes.data.AppPrefs
+import com.sahl.notes.data.AttachmentKind
 import com.sahl.notes.data.BackupExportResult
 import com.sahl.notes.data.BackupImportResult
 import com.sahl.notes.data.ChecklistItemEntity
 import com.sahl.notes.data.LabelEntity
+import com.sahl.notes.data.NoteAttachmentEntity
 import com.sahl.notes.data.NoteColor
 import com.sahl.notes.data.NoteEntity
 import com.sahl.notes.data.NoteType
 import com.sahl.notes.data.NoteWithDetails
+import com.sahl.notes.data.ReminderRepeat
 import com.sahl.notes.data.SahlNotesRepository
 import com.sahl.notes.data.Updater
 import com.sahl.notes.domain.ArabicSearchNormalizer
+import com.sahl.notes.domain.GoogleKeepImporter
+import com.sahl.notes.domain.KeepImportSummary
+import com.sahl.notes.media.MediaStorage
+import com.sahl.notes.media.VoicePlayerController
+import com.sahl.notes.notifications.ReminderScheduler
+import com.sahl.notes.notifications.SahlNotif
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -271,21 +281,6 @@ class NotesViewModel(
         }
     }
 
-    fun createFromSharedText(title: String, body: String) {
-        viewModelScope.launch {
-            val created = withContext(Dispatchers.IO) {
-                repository.createNote(
-                    type = NoteType.TEXT,
-                    initialTitle = title.trim(),
-                    initialBody = body.trim()
-                )
-            }
-            _destination.value = NavDestination.NOTES
-            _filter.value = NotesFilter.All
-            _screen.value = ScreenRoute.Editor(noteId = created.id, isNewlyCreated = false)
-        }
-    }
-
     fun closeEditor(noteId: String, isNewlyCreated: Boolean) {
         _screen.value = ScreenRoute.Home
         if (isNewlyCreated) {
@@ -316,6 +311,77 @@ class NotesViewModel(
                 isArchived = isArchived,
                 checklistItems = checklistItems
             )
+            // Keep pinned shade notification text synced in real time when editing a pinned note
+            val updated = repository.getNoteById(noteId)
+            if (updated != null && updated.note.isPinnedToShade && !updated.note.isTrashed && !updated.note.isArchived) {
+                SahlNotif.postPinnedToShade(getApplication(), updated)
+            }
+        }
+    }
+
+    fun setReminder(noteId: String, triggerAtMs: Long?, repeat: ReminderRepeat) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            repository.setReminder(noteId, triggerAtMs, repeat)
+            if (triggerAtMs != null) {
+                SahlNotif.ensureChannels(app)
+                ReminderScheduler.schedule(app, noteId, triggerAtMs)
+            } else {
+                ReminderScheduler.cancel(app, noteId)
+                SahlNotif.cancelReminder(app, noteId)
+            }
+        }
+    }
+
+    fun setPinnedToShade(noteId: String, pinned: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val updated = repository.setPinnedToShade(noteId, pinned)
+            if (pinned && updated != null) {
+                SahlNotif.postPinnedToShade(app, updated)
+            } else {
+                SahlNotif.cancelPinnedToShade(app, noteId)
+            }
+        }
+    }
+
+    suspend fun attachImageFromUri(noteId: String, uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        val stored = MediaStorage.compressImageToWebP(getApplication(), uri) ?: return@withContext false
+        repository.addAttachment(
+            NoteAttachmentEntity(
+                noteId = noteId,
+                kind = AttachmentKind.IMAGE,
+                localPath = stored.relativePath,
+                mimeType = stored.mimeType
+            )
+        )
+        true
+    }
+
+    fun attachVoiceClip(noteId: String, relativePath: String, durationMs: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.addAttachment(
+                NoteAttachmentEntity(
+                    noteId = noteId,
+                    kind = AttachmentKind.VOICE,
+                    localPath = relativePath,
+                    mimeType = "audio/mp4",
+                    durationMs = durationMs
+                )
+            )
+        }
+    }
+
+    fun updateAttachmentTranscript(attachmentId: String, transcript: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.updateAttachmentTranscript(attachmentId, transcript)
+        }
+    }
+
+    fun deleteAttachment(attachmentId: String) {
+        VoicePlayerController.stopIfPlaying(attachmentId)
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.deleteAttachment(attachmentId)
         }
     }
 
@@ -334,7 +400,12 @@ class NotesViewModel(
     fun toggleArchive(note: NoteEntity, closeEditorIfOpen: Boolean = false) {
         viewModelScope.launch {
             val nextArchived = !note.isArchived
+            val app = getApplication<Application>()
             withContext(Dispatchers.IO) {
+                if (nextArchived) {
+                    ReminderScheduler.cancel(app, note.id)
+                    SahlNotif.cancelAllForNote(app, note.id)
+                }
                 repository.setArchived(note.id, nextArchived)
             }
             if (closeEditorIfOpen) {
@@ -362,7 +433,10 @@ class NotesViewModel(
 
     fun moveToTrash(noteId: String, closeEditorIfOpen: Boolean = false) {
         viewModelScope.launch {
+            val app = getApplication<Application>()
             val previous = withContext(Dispatchers.IO) {
+                ReminderScheduler.cancel(app, noteId)
+                SahlNotif.cancelAllForNote(app, noteId)
                 repository.moveToTrash(noteId)
             }
             if (closeEditorIfOpen) {
@@ -423,7 +497,10 @@ class NotesViewModel(
 
     fun deleteForever(noteId: String, closeEditorIfOpen: Boolean = false) {
         viewModelScope.launch {
+            val app = getApplication<Application>()
             withContext(Dispatchers.IO) {
+                ReminderScheduler.cancel(app, noteId)
+                SahlNotif.cancelAllForNote(app, noteId)
                 repository.deleteForever(noteId)
             }
             if (closeEditorIfOpen) {
@@ -485,6 +562,11 @@ class NotesViewModel(
 
     suspend fun importBackupJson(rawJson: String): BackupImportResult = withContext(Dispatchers.IO) {
         repository.importBackupJson(rawJson)
+    }
+
+    suspend fun importGoogleKeepBytes(bytes: ByteArray): KeepImportSummary = withContext(Dispatchers.IO) {
+        val parsed = GoogleKeepImporter.parseStreamAuto(bytes)
+        repository.importGoogleKeepNotes(parsed)
     }
 
     fun checkForUpdates() {

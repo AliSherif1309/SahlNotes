@@ -3,13 +3,14 @@ package com.sahl.notes
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import com.sahl.notes.data.AppPrefs
+import com.sahl.notes.media.VoicePlayerController
+import com.sahl.notes.notifications.SahlNotif
 import com.sahl.notes.ui.NotesViewModel
 import com.sahl.notes.ui.SahlNotesRoot
 import com.sahl.notes.ui.theme.SahlNotesTheme
@@ -33,9 +34,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(bgInt)
         )
 
-        if (savedInstanceState == null) {
-            handleShareIntent(intent)
-        }
+        handleDeepLinkIntent(intent)
 
         setContent {
             SahlNotesTheme {
@@ -53,16 +52,21 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleShareIntent(intent)
+        handleDeepLinkIntent(intent)
     }
 
-    private fun handleShareIntent(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND) return
-        val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
-        val sharedSubject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
-        if (sharedText.isEmpty() && sharedSubject.isEmpty()) return
-        viewModel.createFromSharedText(title = sharedSubject, body = sharedText)
-        Toast.makeText(this, getString(R.string.shared_note_created), Toast.LENGTH_SHORT).show()
-        intent.action = Intent.ACTION_MAIN
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) {
+            VoicePlayerController.stop()
+        }
+    }
+
+    private fun handleDeepLinkIntent(intent: Intent?) {
+        val openNoteId = intent?.getStringExtra(SahlNotif.EXTRA_OPEN_NOTE_ID)?.trim().orEmpty()
+        if (openNoteId.isNotEmpty()) {
+            viewModel.openNote(openNoteId)
+            intent?.removeExtra(SahlNotif.EXTRA_OPEN_NOTE_ID)
+        }
     }
 }

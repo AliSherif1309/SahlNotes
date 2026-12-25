@@ -96,6 +96,7 @@ fun HomeScreen(
     onOpenNote: (String) -> Unit,
     onCreateNote: (NoteType) -> Unit,
     onTogglePin: (String) -> Unit,
+    onTogglePinToShade: (String, Boolean) -> Unit,
     onSetColor: (String, NoteColor) -> Unit,
     onToggleNoteLabel: (String, String, Boolean) -> Unit,
     onCreateLabelForNote: (String, String) -> Unit,
@@ -250,6 +251,9 @@ fun HomeScreen(
         NoteQuickActionsSheet(
             entry = target,
             onPinToggle = { onTogglePin(target.note.id) },
+            onTogglePinToShade = {
+                onTogglePinToShade(target.note.id, !target.note.isPinnedToShade)
+            },
             onPickColor = { colorTarget = target },
             onPickLabels = { labelsTarget = target },
             onArchiveToggle = { onToggleArchive(target) },

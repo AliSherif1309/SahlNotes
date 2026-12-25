@@ -42,6 +42,18 @@ interface SahlNotesDao {
     fun observeTrashedNotes(): Flow<List<NoteWithDetails>>
 
     @Transaction
+    @Query("SELECT * FROM notes WHERE deleted = 0")
+    suspend fun getAllNonDeletedNotesWithDetails(): List<NoteWithDetails>
+
+    @Transaction
+    @Query("SELECT * FROM notes WHERE deleted = 0 AND isTrashed = 0 AND reminderAtMs IS NOT NULL")
+    suspend fun getNotesWithActiveReminders(): List<NoteWithDetails>
+
+    @Transaction
+    @Query("SELECT * FROM notes WHERE deleted = 0 AND isTrashed = 0 AND isPinnedToShade = 1")
+    suspend fun getNotesPinnedToShade(): List<NoteWithDetails>
+
+    @Transaction
     @Query("SELECT * FROM notes WHERE id = :noteId AND deleted = 0 LIMIT 1")
     fun observeNoteById(noteId: String): Flow<NoteWithDetails?>
 
@@ -77,6 +89,24 @@ interface SahlNotesDao {
     suspend fun deleteChecklistItemsForNote(noteId: String)
 
     @Upsert
+    suspend fun upsertAttachment(attachment: NoteAttachmentEntity)
+
+    @Upsert
+    suspend fun upsertAttachments(attachments: List<NoteAttachmentEntity>)
+
+    @Query("SELECT * FROM note_attachments WHERE id = :attachmentId LIMIT 1")
+    suspend fun getAttachmentById(attachmentId: String): NoteAttachmentEntity?
+
+    @Query("SELECT * FROM note_attachments WHERE noteId = :noteId ORDER BY createdAtMs ASC")
+    suspend fun getAttachmentsForNote(noteId: String): List<NoteAttachmentEntity>
+
+    @Query("DELETE FROM note_attachments WHERE id = :attachmentId")
+    suspend fun deleteAttachmentById(attachmentId: String)
+
+    @Query("DELETE FROM note_attachments WHERE noteId = :noteId")
+    suspend fun deleteAttachmentsForNote(noteId: String)
+
+    @Upsert
     suspend fun upsertLabel(label: LabelEntity)
 
     @Upsert
@@ -103,7 +133,9 @@ interface SahlNotesDao {
     @Query(
         """
         UPDATE notes
-        SET deleted = 1, isPinned = 0, isArchived = 0, isTrashed = 1, updatedAtMs = :nowMs
+        SET deleted = 1, isPinned = 0, isArchived = 0, isTrashed = 1,
+            reminderAtMs = NULL, reminderRepeat = 'NONE', isPinnedToShade = 0,
+            updatedAtMs = :nowMs
         WHERE id = :noteId
         """
     )
@@ -121,6 +153,9 @@ interface SahlNotesDao {
     @Query("SELECT * FROM checklist_items ORDER BY noteId ASC, position ASC")
     suspend fun getAllChecklistItemsRaw(): List<ChecklistItemEntity>
 
+    @Query("SELECT * FROM note_attachments ORDER BY noteId ASC, createdAtMs ASC")
+    suspend fun getAllAttachmentsRaw(): List<NoteAttachmentEntity>
+
     @Query("SELECT * FROM labels")
     suspend fun getAllLabelsRaw(): List<LabelEntity>
 
@@ -132,6 +167,14 @@ interface SahlNotesDao {
         deleteChecklistItemsForNote(noteId)
         if (items.isNotEmpty()) {
             upsertChecklistItems(items)
+        }
+    }
+
+    @Transaction
+    suspend fun replaceAttachments(noteId: String, attachments: List<NoteAttachmentEntity>) {
+        deleteAttachmentsForNote(noteId)
+        if (attachments.isNotEmpty()) {
+            upsertAttachments(attachments)
         }
     }
 

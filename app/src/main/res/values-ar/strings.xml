@@ -120,7 +120,73 @@
     <string name="undo">تراجع</string>
     <string name="copied_toast">تم النسخ إلى الحافظة</string>
     <string name="cannot_open_link">تعذر فتح الرابط</string>
-    <string name="shared_note_created">تم حفظ النص المشارك كملاحظة</string>
+    <string name="shared_note_created">تم حفظ المحتوى المشارك كملاحظة</string>
+    <string name="share_save_and_open">حفظ وفتح</string>
+
+    <!-- Notifications & Reminders -->
+    <string name="notif_channel_reminders_name">تذكيرات الملاحظات</string>
+    <string name="notif_channel_reminders_desc">تذكيرات الملاحظات المجدولة بنغمة إشعار هادئة</string>
+    <string name="notif_channel_pinned_name">الملاحظات المثبّتة في الإشعارات</string>
+    <string name="notif_channel_pinned_desc">إشعارات صامتة مستمرة للملاحظات المثبّتة في شريط الإشعارات</string>
+    <string name="notif_badge_reminder">تذكير</string>
+    <string name="notif_badge_pinned">ملاحظة مثبّتة</string>
+    <string name="notif_action_done_archive">تم / أرشفة</string>
+    <string name="notif_action_snooze_30m">تأجيل ٣٠ د</string>
+    <string name="notif_action_pin_to_shade">تثبيت بالإشعارات</string>
+    <string name="notif_action_unpin_shade">إلغاء التثبيت</string>
+    <string name="reminder_title">التذكير</string>
+    <string name="reminder_set">ضبط تذكير</string>
+    <string name="reminder_remove">إزالة</string>
+    <string name="reminder_save">حفظ التذكير</string>
+    <string name="reminder_saved_toast">تم جدولة التذكير</string>
+    <string name="reminder_removed_toast">تمت إزالة التذكير</string>
+    <string name="reminder_prayer_section">أوقات الصلاة (سهل للأذان)</string>
+    <string name="reminder_quick_section">خيارات سريعة</string>
+    <string name="reminder_after_fajr">بعد الفجر</string>
+    <string name="reminder_after_dhuhr">بعد الظهر</string>
+    <string name="reminder_after_asr">بعد العصر</string>
+    <string name="reminder_after_maghrib">بعد المغرب</string>
+    <string name="reminder_in_1_hour">بعد ساعة</string>
+    <string name="reminder_tonight">الليلة (٨:٠٠ م)</string>
+    <string name="reminder_tomorrow_morning">غداً (٩:٠٠ ص)</string>
+    <string name="reminder_pick_date">اختيار التاريخ</string>
+    <string name="reminder_pick_time">اختيار الوقت</string>
+    <string name="reminder_repeat_section">التكرار</string>
+    <string name="repeat_none">مرة واحدة</string>
+    <string name="repeat_daily">يومياً</string>
+    <string name="repeat_weekly">أسبوعياً</string>
+    <string name="repeat_monthly">شهرياً</string>
+    <string name="pin_to_shade">تثبيت في شريط الإشعارات</string>
+    <string name="unpin_from_shade">إزالة من شريط الإشعارات</string>
+    <string name="pinned_to_shade_toast">تم تثبيت الملاحظة في شريط الإشعارات</string>
+    <string name="unpinned_from_shade_toast">أُزيلت الملاحظة من شريط الإشعارات</string>
+    <string name="notif_permission_denied">يرجى تفعيل إذن الإشعارات لاستخدام التذكيرات والتثبيت</string>
+
+    <!-- Voice Notes & Images -->
+    <string name="voice_note">ملاحظة صوتية</string>
+    <string name="voice_record">تسجيل ملاحظة صوتية</string>
+    <string name="voice_recording_live">جاري تسجيل ملاحظة صوتية…</string>
+    <string name="voice_stop_save">إيقاف وحفظ</string>
+    <string name="voice_play">تشغيل</string>
+    <string name="voice_pause">إيقاف مؤقت</string>
+    <string name="voice_transcribe">تحويل الصوت لنص</string>
+    <string name="voice_transcribe_prompt">تحدث لإملاء النص داخل هذه الملاحظة</string>
+    <string name="voice_transcribe_unavailable">خدمة التعرف على الكلام غير متوفرة على هذا الجهاز</string>
+    <string name="voice_mic_permission_denied">إذن الميكروفون مطلوب لتسجيل الملاحظات الصوتية</string>
+    <string name="voice_record_failed">تعذر بدء التسجيل الصوتي</string>
+    <string name="attach_image">إرفاق صورة</string>
+    <string name="image_take_photo">التقاط صورة</string>
+    <string name="image_pick_gallery">اختيار من المعرض</string>
+    <string name="image_attachment">صورة مرفقة</string>
+    <string name="image_attach_failed">تعذرت معالجة الصورة</string>
+    <string name="delete_attachment">حذف المرفق</string>
+
+    <!-- Google Keep Import -->
+    <string name="keep_import_title">استيراد من Google Keep</string>
+    <string name="keep_import_subtitle">استيراد أرشيف Google Takeout بصيغة zip أو ملفات Keep بصيغة json</string>
+    <string name="keep_import_success">تم استيراد %1$d ملاحظة (تخطي %2$d مكررة، %3$d تصنيف جديد)</string>
+    <string name="keep_import_empty">لم يُعثر على ملاحظات Google Keep في الملف المختار</string>
+    <string name="keep_import_error">تعذر استيراد ملف Google Keep</string>
 
     <!-- Settings -->
     <string name="settings_title">الإعدادات</string>

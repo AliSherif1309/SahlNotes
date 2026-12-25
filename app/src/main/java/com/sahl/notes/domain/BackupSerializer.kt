@@ -1,11 +1,14 @@
 package com.sahl.notes.domain
 
+import com.sahl.notes.data.AttachmentKind
 import com.sahl.notes.data.ChecklistItemEntity
 import com.sahl.notes.data.LabelEntity
+import com.sahl.notes.data.NoteAttachmentEntity
 import com.sahl.notes.data.NoteColor
 import com.sahl.notes.data.NoteEntity
 import com.sahl.notes.data.NoteLabelCrossRef
 import com.sahl.notes.data.NoteType
+import com.sahl.notes.data.ReminderRepeat
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -15,16 +18,17 @@ data class BackupPayload(
     val notes: List<NoteEntity>,
     val checklistItems: List<ChecklistItemEntity>,
     val labels: List<LabelEntity>,
-    val noteLabels: List<NoteLabelCrossRef>
+    val noteLabels: List<NoteLabelCrossRef>,
+    val attachments: List<NoteAttachmentEntity> = emptyList()
 ) {
     companion object {
-        const val SCHEMA_VERSION = 1
+        const val SCHEMA_VERSION = 2
         const val APP_ID = "com.sahl.notes"
     }
 }
 
 /**
- * Portable JSON backup serializer/deserializer for SahlNotes (schema v1).
+ * Portable JSON backup serializer/deserializer for SahlNotes (schema v1 & v2).
  */
 object BackupSerializer {
 
@@ -50,6 +54,9 @@ object BackupSerializer {
                     put("createdAtMs", n.createdAtMs)
                     put("updatedAtMs", n.updatedAtMs)
                     put("deleted", n.deleted)
+                    if (n.reminderAtMs != null) put("reminderAtMs", n.reminderAtMs) else put("reminderAtMs", JSONObject.NULL)
+                    put("reminderRepeat", n.reminderRepeat.name)
+                    put("isPinnedToShade", n.isPinnedToShade)
                 }
             )
         }
@@ -69,6 +76,24 @@ object BackupSerializer {
             )
         }
         root.put("checklistItems", checklistArr)
+
+        val attachmentsArr = JSONArray()
+        payload.attachments.forEach { a ->
+            attachmentsArr.put(
+                JSONObject().apply {
+                    put("id", a.id)
+                    put("noteId", a.noteId)
+                    put("kind", a.kind.name)
+                    put("localPath", a.localPath)
+                    put("mimeType", a.mimeType)
+                    put("durationMs", a.durationMs)
+                    put("transcript", a.transcript)
+                    put("createdAtMs", a.createdAtMs)
+                    put("updatedAtMs", a.updatedAtMs)
+                }
+            )
+        }
+        root.put("attachments", attachmentsArr)
 
         val labelsArr = JSONArray()
         payload.labels.forEach { l ->
@@ -114,6 +139,7 @@ object BackupSerializer {
             val createdAt = o.optLong("createdAtMs", exportedAtMs)
             val updatedAt = o.optLong("updatedAtMs", createdAt)
             val trashedAt = if (o.isNull("trashedAtMs")) null else o.optLong("trashedAtMs")
+            val reminderAt = if (o.isNull("reminderAtMs") || !o.has("reminderAtMs")) null else o.optLong("reminderAtMs")
             notes.add(
                 NoteEntity(
                     id = id,
@@ -127,7 +153,10 @@ object BackupSerializer {
                     trashedAtMs = trashedAt,
                     createdAtMs = createdAt,
                     updatedAtMs = updatedAt,
-                    deleted = o.optBoolean("deleted", false)
+                    deleted = o.optBoolean("deleted", false),
+                    reminderAtMs = reminderAt,
+                    reminderRepeat = ReminderRepeat.fromString(o.optString("reminderRepeat", ReminderRepeat.NONE.name)),
+                    isPinnedToShade = o.optBoolean("isPinnedToShade", false)
                 )
             )
         }
@@ -148,6 +177,29 @@ object BackupSerializer {
                     text = o.optString("text", ""),
                     isChecked = o.optBoolean("isChecked", false),
                     position = o.optInt("position", i),
+                    updatedAtMs = o.optLong("updatedAtMs", exportedAtMs)
+                )
+            )
+        }
+
+        val attachments = mutableListOf<NoteAttachmentEntity>()
+        val attachmentsArr = root.optJSONArray("attachments") ?: JSONArray()
+        for (i in 0 until attachmentsArr.length()) {
+            val o = attachmentsArr.getJSONObject(i)
+            val id = o.optString("id").trim()
+            val noteId = o.optString("noteId").trim()
+            val localPath = o.optString("localPath").trim()
+            if (id.isEmpty() || noteId !in noteIds || localPath.isEmpty()) continue
+            attachments.add(
+                NoteAttachmentEntity(
+                    id = id,
+                    noteId = noteId,
+                    kind = AttachmentKind.fromString(o.optString("kind", AttachmentKind.IMAGE.name)),
+                    localPath = localPath,
+                    mimeType = o.optString("mimeType", "application/octet-stream"),
+                    durationMs = o.optLong("durationMs", 0L),
+                    transcript = o.optString("transcript", ""),
+                    createdAtMs = o.optLong("createdAtMs", exportedAtMs),
                     updatedAtMs = o.optLong("updatedAtMs", exportedAtMs)
                 )
             )
@@ -189,7 +241,8 @@ object BackupSerializer {
             notes = notes,
             checklistItems = checklistItems,
             labels = labels,
-            noteLabels = noteLabels.distinct()
+            noteLabels = noteLabels.distinct(),
+            attachments = attachments
         )
     }
 }

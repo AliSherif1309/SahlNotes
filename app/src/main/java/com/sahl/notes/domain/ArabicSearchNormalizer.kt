@@ -4,14 +4,8 @@ import com.sahl.notes.data.NoteWithDetails
 import java.util.Locale
 
 /**
- * Arabic-aware search normalization and matching across note titles, bodies, checklist items, and labels.
- *
- * Normalization rules:
- * - Strip Arabic tashkeel / harakat (\u064B..\u065F, \u0670, \u06D6..\u06ED) and tatweel (\u0640)
- * - Unify Alef forms: أ / إ / آ / ٱ -> ا
- * - Unify Teh Marbuta: ة -> ه
- * - Unify Alef Maksura: ى -> ي
- * - Lowercase Latin text and normalize whitespace
+ * Arabic-aware search normalization and matching across note titles, bodies,
+ * checklist items, voice transcripts, and active labels.
  */
 object ArabicSearchNormalizer {
 
@@ -46,10 +40,10 @@ object ArabicSearchNormalizer {
 
     private fun isArabicDiacriticOrTatweel(ch: Char): Boolean {
         val code = ch.code
-        return code == 0x0640 || // tatweel ـ
-            (code in 0x064B..0x065F) || // standard harakat + maddah/hamza marks
-            code == 0x0670 || // superscript alef
-            (code in 0x06D6..0x06ED) // Quranic annotation signs
+        return code == 0x0640 ||
+            (code in 0x064B..0x065F) ||
+            code == 0x0670 ||
+            (code in 0x06D6..0x06ED)
     }
 
     fun matches(text: String, query: String): Boolean {
@@ -70,6 +64,12 @@ object ArabicSearchNormalizer {
             for (item in note.checklistItems) {
                 append(' ')
                 append(item.text)
+            }
+            for (attachment in note.attachments) {
+                if (attachment.transcript.isNotBlank()) {
+                    append(' ')
+                    append(attachment.transcript)
+                }
             }
             for (label in note.activeLabels) {
                 append(' ')

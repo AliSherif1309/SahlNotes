@@ -38,6 +38,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckBox
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RestoreFromTrash
@@ -210,6 +212,48 @@ fun NoteCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // Image thumbnail strip on card
+            val images = entry.imageAttachments
+            if (images.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val shown = images.take(2)
+                    shown.forEachIndexed { idx, img ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(if (isGrid) 78.dp else 96.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                        ) {
+                            LocalImageThumbnail(
+                                relativePath = img.localPath,
+                                contentDescription = stringResource(R.string.image_attachment),
+                                maxDimensionPx = 320,
+                                modifier = Modifier.matchParentSize()
+                            )
+                            if (idx == shown.lastIndex && images.size > shown.size) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = EmeraldBackground.copy(alpha = 0.8f),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(6.dp)
+                                ) {
+                                    Text(
+                                        text = "+${images.size - shown.size}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = GoldAccent,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Title row + Pin indicator
             if (note.title.isNotBlank() || note.isPinned) {
                 Row(
@@ -328,6 +372,84 @@ fun NoteCard(
                     maxLines = if (isGrid) 6 else 4,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+
+            // Inline voice note player on card
+            val firstVoice = entry.voiceAttachments.firstOrNull()
+            if (firstVoice != null) {
+                VoiceNotePlayerBar(
+                    attachment = firstVoice,
+                    compact = true,
+                    readOnly = true
+                )
+            }
+
+            // Reminder & Pinned-to-Shade indicator pills
+            if (note.reminderAtMs != null || note.isPinnedToShade) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    note.reminderAtMs?.let { ts ->
+                        val formatted = remember(ts) {
+                            java.text.DateFormat.getDateTimeInstance(
+                                java.text.DateFormat.SHORT,
+                                java.text.DateFormat.SHORT
+                            ).format(java.util.Date(ts))
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(7.dp),
+                            color = EmeraldBackground.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Alarm,
+                                    contentDescription = null,
+                                    tint = GoldAccent,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = formatted,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = GoldAccent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    if (note.isPinnedToShade) {
+                        Surface(
+                            shape = RoundedCornerShape(7.dp),
+                            color = EmeraldBackground.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, MintConfirm.copy(alpha = 0.5f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = MintConfirm,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.notif_badge_pinned),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MintConfirm,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             // Label pills
@@ -622,6 +744,7 @@ fun LabelsPickerSheet(
 fun NoteQuickActionsSheet(
     entry: NoteWithDetails,
     onPinToggle: () -> Unit,
+    onTogglePinToShade: () -> Unit,
     onPickColor: () -> Unit,
     onPickLabels: () -> Unit,
     onArchiveToggle: () -> Unit,
@@ -689,6 +812,17 @@ fun NoteQuickActionsSheet(
                     onClick = {
                         onDismiss()
                         onPinToggle()
+                    }
+                )
+                SheetActionRow(
+                    icon = Icons.Rounded.NotificationsActive,
+                    label = stringResource(
+                        if (note.isPinnedToShade) R.string.unpin_from_shade else R.string.pin_to_shade
+                    ),
+                    tint = if (note.isPinnedToShade) MintConfirm else TextPrimary,
+                    onClick = {
+                        onDismiss()
+                        onTogglePinToShade()
                     }
                 )
                 SheetActionRow(

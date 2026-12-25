@@ -1,12 +1,24 @@
 package com.sahl.notes.ui
 
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.speech.RecognizerIntent
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +49,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -50,11 +64,15 @@ import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -72,9 +90,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,18 +117,34 @@ import androidx.compose.ui.unit.dp
 import com.sahl.notes.R
 import com.sahl.notes.data.ChecklistItemEntity
 import com.sahl.notes.data.LabelEntity
+import com.sahl.notes.data.NoteAttachmentEntity
 import com.sahl.notes.data.NoteColor
 import com.sahl.notes.data.NoteType
 import com.sahl.notes.data.NoteWithDetails
+import com.sahl.notes.data.ReminderRepeat
 import com.sahl.notes.domain.ChecklistOrdering
 import com.sahl.notes.domain.LinkExtractor
+import com.sahl.notes.media.MediaStorage
+import com.sahl.notes.media.VoicePlayerController
+import com.sahl.notes.media.VoiceRecorderHelper
+import com.sahl.notes.ui.components.ActiveReminderChipRow
 import com.sahl.notes.ui.components.ColorPickerSheet
+import com.sahl.notes.ui.components.FullScreenImageViewer
+import com.sahl.notes.ui.components.ImageAttachSourceSheet
+import com.sahl.notes.ui.components.ImageThumbnailStrip
 import com.sahl.notes.ui.components.LabelsPickerSheet
+import com.sahl.notes.ui.components.LiveRecordingBar
+import com.sahl.notes.ui.components.ReminderPickerSheet
 import com.sahl.notes.ui.components.SahlConfirmDialog
+import com.sahl.notes.ui.components.VoiceAttachmentsColumn
 import com.sahl.notes.ui.components.copyNoteToClipboard
 import com.sahl.notes.ui.components.formatNoteForSharing
 import com.sahl.notes.ui.components.openExternalUrl
+import com.sahl.notes.ui.components.repeatLabelRes
 import com.sahl.notes.ui.components.shareNoteText
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.Locale
 import com.sahl.notes.ui.theme.DangerRed
 import com.sahl.notes.ui.theme.EmeraldBackground
 import com.sahl.notes.ui.theme.EmeraldBorder
@@ -178,10 +215,129 @@ fun NoteEditorScreen(
     var completedExpanded by remember(noteId) { mutableStateOf(true) }
     var dirty by remember(noteId) { mutableStateOf(false) }
 
+    val scope = rememberCoroutineScope()
+    val recorder = remember(noteId) { VoiceRecorderHelper() }
+    var isRecording by remember(noteId) { mutableStateOf(false) }
+    var recordingElapsedMs by remember(noteId) { mutableLongStateOf(0L) }
+    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var transcribingAttachmentId by remember { mutableStateOf<String?>(null) }
+    var pendingNotifAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
     var showColorSheet by remember { mutableStateOf(false) }
     var showLabelsSheet by remember { mutableStateOf(false) }
+    var showReminderSheet by remember { mutableStateOf(false) }
+    var showImageSourceSheet by remember { mutableStateOf(false) }
+    var viewingImage by remember { mutableStateOf<NoteAttachmentEntity?>(null) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showDeleteForeverConfirm by remember { mutableStateOf(false) }
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val action = pendingNotifAction
+        pendingNotifAction = null
+        if (granted) {
+            action?.invoke()
+        } else {
+            Toast.makeText(context, context.getString(R.string.notif_permission_denied), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun runWithNotificationPermission(action: () -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        ) {
+            action()
+        } else {
+            pendingNotifAction = action
+            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    val galleryPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = viewModel.attachImageFromUri(noteId, uri)
+            if (!ok) {
+                Toast.makeText(context, context.getString(R.string.image_attach_failed), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val uri = pendingCameraUri
+        val tempFile = pendingCameraFile
+        pendingCameraUri = null
+        pendingCameraFile = null
+        if (success && uri != null) {
+            scope.launch {
+                val ok = viewModel.attachImageFromUri(noteId, uri)
+                runCatching { tempFile?.delete() }
+                if (!ok) {
+                    Toast.makeText(context, context.getString(R.string.image_attach_failed), Toast.LENGTH_SHORT).show()
+                }
+            }
+        } else {
+            runCatching { tempFile?.delete() }
+        }
+    }
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val targetId = transcribingAttachmentId
+        transcribingAttachmentId = null
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+                .orEmpty()
+            if (spoken.isNotEmpty()) {
+                if (targetId != null) {
+                    viewModel.updateAttachmentTranscript(targetId, spoken)
+                }
+                if (noteType == NoteType.TEXT) {
+                    body = if (body.isBlank()) spoken else "$body\n$spoken"
+                    dirty = true
+                }
+            }
+        }
+    }
+
+    fun startVoiceRecording() {
+        VoicePlayerController.stop()
+        if (recorder.start(context)) {
+            recordingElapsedMs = 0L
+            isRecording = true
+        } else {
+            Toast.makeText(context, context.getString(R.string.voice_record_failed), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            startVoiceRecording()
+        } else {
+            Toast.makeText(context, context.getString(R.string.voice_mic_permission_denied), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    LaunchedEffect(isRecording) {
+        if (!isRecording) return@LaunchedEffect
+        val started = System.currentTimeMillis()
+        while (isRecording) {
+            recordingElapsedMs = System.currentTimeMillis() - started
+            delay(200L)
+        }
+    }
 
     LaunchedEffect(observedNote?.note?.id) {
         val loaded = observedNote ?: return@LaunchedEffect
@@ -233,6 +389,9 @@ fun NoteEditorScreen(
 
     DisposableEffect(noteId) {
         onDispose {
+            if (recorder.isRecording) {
+                recorder.cancel()
+            }
             flushSave()
         }
     }
@@ -319,6 +478,53 @@ fun NoteEditorScreen(
             Spacer(modifier = Modifier.weight(1f))
 
             if (!isTrashed) {
+                val reminderActive = observedNote?.note?.reminderAtMs != null
+                val shadePinned = observedNote?.note?.isPinnedToShade == true
+
+                IconButton(
+                    onClick = {
+                        runWithNotificationPermission { showReminderSheet = true }
+                    }
+                ) {
+                    Icon(
+                        imageVector = if (reminderActive) Icons.Rounded.Alarm else Icons.Rounded.NotificationsNone,
+                        contentDescription = stringResource(R.string.reminder_set),
+                        tint = if (reminderActive) GoldAccent else TextSecondary
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        val nextPinned = !shadePinned
+                        if (nextPinned) {
+                            runWithNotificationPermission {
+                                flushSave()
+                                viewModel.setPinnedToShade(noteId, true)
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.pinned_to_shade_toast),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        } else {
+                            viewModel.setPinnedToShade(noteId, false)
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.unpinned_from_shade_toast),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NotificationsActive,
+                        contentDescription = stringResource(
+                            if (shadePinned) R.string.unpin_from_shade else R.string.pin_to_shade
+                        ),
+                        tint = if (shadePinned) MintConfirm else TextSecondary
+                    )
+                }
+
                 IconButton(
                     onClick = {
                         isPinned = !isPinned
@@ -505,6 +711,80 @@ fun NoteEditorScreen(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Active Reminder Pill
+            observedNote?.note?.reminderAtMs?.let { reminderMs ->
+                ActiveReminderChipRow(
+                    reminderAtMs = reminderMs,
+                    repeat = observedNote?.note?.reminderRepeat ?: ReminderRepeat.NONE,
+                    readOnly = isTrashed,
+                    onOpenReminderPicker = { showReminderSheet = true },
+                    onClearReminder = {
+                        viewModel.setReminder(noteId, null, ReminderRepeat.NONE)
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.reminder_removed_toast),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                )
+            }
+
+            // Attached WebP Images Strip
+            ImageThumbnailStrip(
+                images = observedNote?.imageAttachments.orEmpty(),
+                noteColor = noteColor,
+                readOnly = isTrashed,
+                onOpenImage = { viewingImage = it },
+                onDeleteImage = { viewModel.deleteAttachment(it.id) }
+            )
+
+            // Live Voice Recording Bar
+            if (isRecording) {
+                LiveRecordingBar(
+                    elapsedMs = recordingElapsedMs,
+                    onCancel = {
+                        recorder.cancel()
+                        isRecording = false
+                    },
+                    onStopAndSave = {
+                        val clip = recorder.stop()
+                        isRecording = false
+                        if (clip != null) {
+                            viewModel.attachVoiceClip(noteId, clip.relativePath, clip.durationMs)
+                        }
+                    }
+                )
+            }
+
+            // Attached Voice Notes
+            VoiceAttachmentsColumn(
+                voices = observedNote?.voiceAttachments.orEmpty(),
+                readOnly = isTrashed,
+                onTranscribe = { clip ->
+                    transcribingAttachmentId = clip.id
+                    val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(
+                            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                        )
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                        putExtra(
+                            RecognizerIntent.EXTRA_PROMPT,
+                            context.getString(R.string.voice_transcribe_prompt)
+                        )
+                    }
+                    runCatching { speechLauncher.launch(speechIntent) }.onFailure {
+                        transcribingAttachmentId = null
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.voice_transcribe_unavailable),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                },
+                onDelete = { viewModel.deleteAttachment(it.id) }
+            )
+
             // Title Field
             Box(modifier = Modifier.fillMaxWidth()) {
                 if (title.isEmpty()) {
@@ -919,18 +1199,43 @@ fun NoteEditorScreen(
                             )
                         }
 
-                        // Pin toggle
+                        // Attach Image (Camera / Gallery)
+                        IconButton(onClick = { showImageSourceSheet = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.AddPhotoAlternate,
+                                contentDescription = stringResource(R.string.attach_image),
+                                tint = TextSecondary
+                            )
+                        }
+
+                        // Record Voice Note
                         IconButton(
                             onClick = {
-                                isPinned = !isPinned
-                                if (isPinned) isArchived = false
-                                dirty = true
+                                if (isRecording) {
+                                    val clip = recorder.stop()
+                                    isRecording = false
+                                    if (clip != null) {
+                                        viewModel.attachVoiceClip(noteId, clip.relativePath, clip.durationMs)
+                                    }
+                                } else {
+                                    if (ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.RECORD_AUDIO
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        startVoiceRecording()
+                                    } else {
+                                        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
+                                }
                             }
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.PushPin,
-                                contentDescription = stringResource(if (isPinned) R.string.unpin else R.string.pin),
-                                tint = if (isPinned) GoldAccent else TextSecondary
+                                imageVector = if (isRecording) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                                contentDescription = stringResource(
+                                    if (isRecording) R.string.voice_stop_save else R.string.voice_record
+                                ),
+                                tint = if (isRecording) DangerRed else TextSecondary
                             )
                         }
 
@@ -993,6 +1298,66 @@ fun NoteEditorScreen(
                 viewModel.createLabel(name, attachToNoteId = noteId)
             },
             onDismiss = { showLabelsSheet = false }
+        )
+    }
+
+    if (showReminderSheet) {
+        ReminderPickerSheet(
+            currentReminderAtMs = observedNote?.note?.reminderAtMs,
+            currentRepeat = observedNote?.note?.reminderRepeat ?: ReminderRepeat.NONE,
+            onSaveReminder = { triggerAtMs, repeat ->
+                flushSave()
+                viewModel.setReminder(noteId, triggerAtMs, repeat)
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.reminder_saved_toast),
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onRemoveReminder = {
+                viewModel.setReminder(noteId, null, ReminderRepeat.NONE)
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.reminder_removed_toast),
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onDismiss = { showReminderSheet = false }
+        )
+    }
+
+    if (showImageSourceSheet) {
+        ImageAttachSourceSheet(
+            onTakePhoto = {
+                val (file, uri) = MediaStorage.createTempCameraCaptureUri(context)
+                pendingCameraFile = file
+                pendingCameraUri = uri
+                runCatching { cameraLauncher.launch(uri) }.onFailure {
+                    runCatching { file.delete() }
+                    pendingCameraFile = null
+                    pendingCameraUri = null
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.image_attach_failed),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onPickGallery = {
+                galleryPickerLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            onDismiss = { showImageSourceSheet = false }
+        )
+    }
+
+    viewingImage?.let { img ->
+        FullScreenImageViewer(
+            attachment = img,
+            canDelete = !isTrashed,
+            onDelete = { viewModel.deleteAttachment(img.id) },
+            onDismiss = { viewingImage = null }
         )
     }
 
