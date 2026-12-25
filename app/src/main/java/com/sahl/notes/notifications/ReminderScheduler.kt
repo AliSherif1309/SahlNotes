@@ -79,6 +79,8 @@ object ReminderScheduler {
         for (entry in pinned) {
             SahlNotif.postPinnedToShade(context, entry)
         }
+
+        SahlNotif.refreshStickyQuickAdd(context, repository)
     }
 
     private fun buildAlarmPendingIntent(context: Context, noteId: String): PendingIntent {

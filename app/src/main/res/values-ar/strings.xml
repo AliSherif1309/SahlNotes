@@ -193,10 +193,52 @@
     <string name="settings_preferences_section">التفضيلات</string>
     <string name="settings_gentle_remembrance_title">التذكرة اللطيفة</string>
     <string name="settings_gentle_remembrance_subtitle">عرض عبارة هادئة عند خلو قائمة الملاحظات</string>
+    <string name="settings_sticky_quick_add_title">ملاحظة سريعة في الإشعارات</string>
+    <string name="settings_sticky_quick_add_subtitle">بطاقة صامتة مستمرة لإضافة الملاحظات مباشرة من شريط الإشعارات</string>
     <string name="settings_language_section">اللغة</string>
     <string name="language_system">النظام</string>
     <string name="language_en">English</string>
     <string name="language_ar">العربية</string>
+
+    <!-- Account & Cloud Sync -->
+    <string name="cloud_sync_section">الحساب والمزامنة السحابية</string>
+    <string name="cloud_sync_signed_out_subtitle">مزامنة فورية اختيارية بين أندرويد وتطبيق الويب. تبقى ملاحظاتك تعمل بلا إنترنت دائماً.</string>
+    <string name="cloud_sync_sign_in_google">تسجيل الدخول بحساب Google</string>
+    <string name="cloud_sync_signing_in">جاري تسجيل الدخول…</string>
+    <string name="cloud_sync_sync_now">مزامنة الآن</string>
+    <string name="cloud_sync_sign_out">تسجيل الخروج</string>
+    <string name="cloud_sync_status_synced">تمت المزامنة</string>
+    <string name="cloud_sync_status_syncing">جاري المزامنة…</string>
+    <string name="cloud_sync_status_offline">غير متصل · محفوظ محلياً</string>
+    <string name="cloud_sync_status_error">خطأ في المزامنة</string>
+    <string name="cloud_sync_last_synced_fmt">آخر مزامنة: %1$s</string>
+    <string name="cloud_sync_never_synced">لم تتم المزامنة بعد</string>
+    <string name="cloud_sync_unavailable">تسجيل الدخول بحساب Google غير متاح في هذا الإصدار</string>
+    <string name="cloud_sync_auth_failed">تعذر إكمال تسجيل الدخول بحساب Google</string>
+    <string name="cloud_sync_signed_in_toast">تم تسجيل الدخول — جاري مزامنة ملاحظاتك…</string>
+    <string name="cloud_sync_signed_out_toast">تم تسجيل الخروج. تبقى ملاحظاتك محفوظة بأمان على جهازك.</string>
+    <string name="cloud_sync_done_toast">تمت مزامنة الملاحظات</string>
+
+    <!-- Sticky Quick-Add Notification -->
+    <string name="notif_sticky_badge">ملاحظة سريعة</string>
+    <string name="notif_sticky_empty_title">دوّن ملاحظتك في أي لحظة</string>
+    <string name="notif_sticky_empty_body">اضغط + إضافة ملاحظة أدناه للكتابة والحفظ مباشرة من شريط الإشعارات.</string>
+    <string name="notif_sticky_summary_pinned_fmt">%1$d مثبّتة · %2$d ملاحظة</string>
+    <string name="notif_sticky_summary_notes_fmt">%1$d ملاحظة</string>
+    <string name="notif_sticky_saved">✓ تم الحفظ</string>
+    <string name="notif_action_quick_note">+ إضافة ملاحظة</string>
+    <string name="notif_action_quick_checklist">+ قائمة</string>
+    <string name="notif_action_open_app">فتح</string>
+    <string name="notif_quick_note_hint">اكتب ملاحظة سريعة…</string>
+
+    <!-- Home Screen Widget -->
+    <string name="widget_name">الملاحظات المثبّتة والإضافة السريعة</string>
+    <string name="widget_description">عرض الملاحظات المثبّتة وإنشاء ملاحظة أو قائمة أو تسجيل صوتي بسرعة</string>
+    <string name="widget_pinned_count_fmt">%1$d مثبّتة</string>
+    <string name="widget_empty_pinned">لا توجد ملاحظات مثبّتة بعد.\nثبّت ملاحظة أو اضغط أحد الأيقونات أعلاه.</string>
+    <string name="widget_quick_note">ملاحظة جديدة</string>
+    <string name="widget_quick_checklist">قائمة جديدة</string>
+    <string name="widget_quick_voice">ملاحظة صوتية</string>
 
     <!-- Backup -->
     <string name="settings_backup_section">النسخ الاحتياطي المحلي</string>

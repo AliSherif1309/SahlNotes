@@ -4,15 +4,19 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.RingtoneManager
+import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
 import com.sahl.notes.MainActivity
 import com.sahl.notes.R
+import com.sahl.notes.data.AppPrefs
 import com.sahl.notes.data.NoteWithDetails
+import com.sahl.notes.data.SahlNotesRepository
 import com.sahl.notes.domain.ReminderLogic
 import java.text.DateFormat
 import java.util.Date
@@ -28,6 +32,12 @@ object SahlNotif {
     const val CHANNEL_PINNED = "sahl_notes_pinned"
     const val EMERALD_COLOR = 0xFF0B5D4B.toInt()
     const val EXTRA_OPEN_NOTE_ID = "com.sahl.notes.extra.OPEN_NOTE_ID"
+    const val EXTRA_QUICK_CREATE = "com.sahl.notes.extra.QUICK_CREATE"
+    const val QUICK_CREATE_NOTE = "note"
+    const val QUICK_CREATE_CHECKLIST = "checklist"
+    const val QUICK_CREATE_VOICE = "voice"
+    const val KEY_QUICK_NOTE_REPLY = "com.sahl.notes.key.QUICK_NOTE_REPLY"
+    const val STICKY_QUICK_ADD_ID = 59_999
 
     fun ensureChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
@@ -192,6 +202,139 @@ object SahlNotif {
         nm.cancel(ReminderLogic.pinnedNotificationId(noteId))
     }
 
+    fun cancelStickyQuickAdd(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.cancel(STICKY_QUICK_ADD_ID)
+    }
+
+    suspend fun refreshStickyQuickAdd(
+        context: Context,
+        repository: SahlNotesRepository,
+        justSavedMessage: String? = null
+    ) {
+        if (!AppPrefs.isStickyQuickAddEnabled(context)) {
+            cancelStickyQuickAdd(context)
+            return
+        }
+        val active = repository.getActiveNotesSnapshot()
+        val latest = active.maxByOrNull { it.note.updatedAtMs }
+        val pinnedCount = active.count { it.note.isPinned }
+        postStickyQuickAdd(
+            context = context,
+            latestNote = latest,
+            activeCount = active.size,
+            pinnedCount = pinnedCount,
+            justSavedMessage = justSavedMessage
+        )
+    }
+
+    fun postStickyQuickAdd(
+        context: Context,
+        latestNote: NoteWithDetails?,
+        activeCount: Int,
+        pinnedCount: Int,
+        justSavedMessage: String? = null
+    ) {
+        ensureChannels(context)
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val localized = AppPrefs.wrapContext(context)
+        val badge = localized.getString(R.string.notif_sticky_badge)
+        val meta = when {
+            !justSavedMessage.isNullOrBlank() -> justSavedMessage
+            pinnedCount > 0 -> localized.getString(R.string.notif_sticky_summary_pinned_fmt, pinnedCount, activeCount)
+            activeCount > 0 -> localized.getString(R.string.notif_sticky_summary_notes_fmt, activeCount)
+            else -> localized.getString(R.string.app_name)
+        }
+
+        val title: String
+        val compactBody: String
+        val expandedBody: String
+        if (latestNote != null) {
+            val rawTitle = latestNote.note.title.trim()
+            val preview2 = ReminderLogic.formatPreviewLines(latestNote, maxLines = 2)
+            val preview4 = ReminderLogic.formatPreviewLines(latestNote, maxLines = 4)
+            if (rawTitle.isNotEmpty()) {
+                title = rawTitle
+                compactBody = preview2
+                expandedBody = preview4
+            } else {
+                val lines = preview4.lines().filter { it.isNotBlank() }
+                title = lines.firstOrNull() ?: localized.getString(R.string.untitled_note)
+                compactBody = lines.drop(1).take(1).joinToString("\n")
+                expandedBody = lines.drop(1).take(3).joinToString("\n")
+            }
+        } else {
+            title = localized.getString(R.string.notif_sticky_empty_title)
+            compactBody = localized.getString(R.string.notif_sticky_empty_body)
+            expandedBody = compactBody
+        }
+
+        val remoteInput = RemoteInput.Builder(KEY_QUICK_NOTE_REPLY)
+            .setLabel(localized.getString(R.string.notif_quick_note_hint))
+            .build()
+        val quickNoteAction = Notification.Action.Builder(
+            null,
+            localized.getString(R.string.notif_action_quick_note),
+            quickNoteReplyPendingIntent(context)
+        )
+            .addRemoteInput(remoteInput)
+            .setAllowGeneratedReplies(false)
+            .build()
+
+        val checklistAction = Notification.Action.Builder(
+            null,
+            localized.getString(R.string.notif_action_quick_checklist),
+            quickCreatePendingIntent(context, QUICK_CREATE_CHECKLIST, STICKY_QUICK_ADD_ID + 2)
+        ).build()
+
+        val openAction = Notification.Action.Builder(
+            null,
+            localized.getString(R.string.notif_action_open_app),
+            openAppPendingIntent(context, STICKY_QUICK_ADD_ID + 3)
+        ).build()
+
+        val tapIntent = if (latestNote != null) {
+            openNotePendingIntent(context, latestNote.note.id, STICKY_QUICK_ADD_ID)
+        } else {
+            openAppPendingIntent(context, STICKY_QUICK_ADD_ID)
+        }
+
+        fun baseBuilder(): Notification.Builder =
+            Notification.Builder(context, CHANNEL_PINNED)
+                .setSmallIcon(R.drawable.ic_sahl_notif)
+                .setColor(EMERALD_COLOR)
+                .setContentTitle(title)
+                .setContentText(compactBody.ifBlank { meta })
+                .setContentIntent(tapIntent)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setCategory(Notification.CATEGORY_STATUS)
+                .addAction(quickNoteAction)
+                .addAction(checklistAction)
+                .addAction(openAction)
+
+        notifySafe(
+            nm = nm,
+            id = STICKY_QUICK_ADD_ID,
+            decorated = {
+                baseBuilder()
+                    .setStyle(Notification.DecoratedCustomViewStyle())
+                    .setCustomContentView(
+                        buildRemoteViews(localized, R.layout.sahl_notif_note_compact, badge, meta, title, compactBody)
+                    )
+                    .setCustomBigContentView(
+                        buildRemoteViews(localized, R.layout.sahl_notif_note_expanded, badge, meta, title, expandedBody)
+                    )
+                    .build()
+            },
+            fallback = {
+                baseBuilder()
+                    .setStyle(Notification.BigTextStyle().bigText(expandedBody.ifBlank { title }))
+                    .build()
+            }
+        )
+    }
+
     fun cancelAllForNote(context: Context, noteId: String) {
         cancelReminder(context, noteId)
         cancelPinnedToShade(context, noteId)
@@ -229,6 +372,44 @@ object SahlNotif {
             requestCode,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun openAppPendingIntent(context: Context, requestCode: Int): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    fun quickCreatePendingIntent(context: Context, mode: String, requestCode: Int): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_QUICK_CREATE, mode)
+        }
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun quickNoteReplyPendingIntent(context: Context): PendingIntent {
+        val intent = Intent(context, NotificationActionReceiver::class.java).apply {
+            action = NotificationActionReceiver.ACTION_QUICK_NOTE_REPLY
+        }
+        val mutableFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+        return PendingIntent.getBroadcast(
+            context,
+            STICKY_QUICK_ADD_ID + 1,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or mutableFlag
         )
     }
 

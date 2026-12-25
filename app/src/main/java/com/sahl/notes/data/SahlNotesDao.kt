@@ -54,6 +54,37 @@ interface SahlNotesDao {
     suspend fun getNotesPinnedToShade(): List<NoteWithDetails>
 
     @Transaction
+    @Query(
+        """
+        SELECT * FROM notes
+        WHERE deleted = 0 AND isTrashed = 0 AND isArchived = 0 AND isPinned = 1
+        ORDER BY updatedAtMs DESC
+        """
+    )
+    suspend fun getActivePinnedNotes(): List<NoteWithDetails>
+
+    @Transaction
+    @Query(
+        """
+        SELECT * FROM notes
+        WHERE deleted = 0 AND isTrashed = 0 AND isArchived = 0
+        ORDER BY isPinned DESC, updatedAtMs DESC
+        """
+    )
+    suspend fun getActiveNotesSnapshot(): List<NoteWithDetails>
+
+    @Transaction
+    @Query(
+        """
+        SELECT * FROM notes
+        WHERE deleted = 0 AND isTrashed = 0 AND isArchived = 0
+        ORDER BY updatedAtMs DESC
+        LIMIT 1
+        """
+    )
+    suspend fun getMostRecentActiveNote(): NoteWithDetails?
+
+    @Transaction
     @Query("SELECT * FROM notes WHERE id = :noteId AND deleted = 0 LIMIT 1")
     fun observeNoteById(noteId: String): Flow<NoteWithDetails?>
 

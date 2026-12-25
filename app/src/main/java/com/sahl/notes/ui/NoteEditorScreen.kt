@@ -194,6 +194,7 @@ private class LinkHighlightVisualTransformation(
 fun NoteEditorScreen(
     noteId: String,
     isNewlyCreated: Boolean,
+    autoStartVoice: Boolean = false,
     viewModel: NotesViewModel,
     allLabels: List<LabelEntity>,
     onBack: () -> Unit
@@ -336,6 +337,19 @@ fun NoteEditorScreen(
         while (isRecording) {
             recordingElapsedMs = System.currentTimeMillis() - started
             delay(200L)
+        }
+    }
+
+    var autoVoiceTriggered by remember(noteId) { mutableStateOf(false) }
+
+    LaunchedEffect(initialized, autoStartVoice) {
+        if (initialized && autoStartVoice && !autoVoiceTriggered && !isTrashed) {
+            autoVoiceTriggered = true
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                startVoiceRecording()
+            } else {
+                audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
         }
     }
 

@@ -193,10 +193,52 @@
     <string name="settings_preferences_section">Preferences</string>
     <string name="settings_gentle_remembrance_title">Gentle Remembrance</string>
     <string name="settings_gentle_remembrance_subtitle">Show a calm reminder when your notes list is empty</string>
+    <string name="settings_sticky_quick_add_title">Quick-Add Sticky Note in Notification Shade</string>
+    <string name="settings_sticky_quick_add_subtitle">Silent persistent card to jot notes from any app via direct-reply</string>
     <string name="settings_language_section">Language</string>
     <string name="language_system">System</string>
     <string name="language_en">English</string>
     <string name="language_ar">العربية</string>
+
+    <!-- Account & Cloud Sync -->
+    <string name="cloud_sync_section">Account &amp; Cloud Sync</string>
+    <string name="cloud_sync_signed_out_subtitle">Optional real-time sync across Android and the SahlNotes web app. Your notes always stay 100% offline-first.</string>
+    <string name="cloud_sync_sign_in_google">Sign in with Google</string>
+    <string name="cloud_sync_signing_in">Signing in…</string>
+    <string name="cloud_sync_sync_now">Sync now</string>
+    <string name="cloud_sync_sign_out">Sign out</string>
+    <string name="cloud_sync_status_synced">Synced</string>
+    <string name="cloud_sync_status_syncing">Syncing…</string>
+    <string name="cloud_sync_status_offline">Offline · queued locally</string>
+    <string name="cloud_sync_status_error">Sync error</string>
+    <string name="cloud_sync_last_synced_fmt">Last synced: %1$s</string>
+    <string name="cloud_sync_never_synced">Not synced yet</string>
+    <string name="cloud_sync_unavailable">Google Sign-In is unavailable in this build</string>
+    <string name="cloud_sync_auth_failed">Could not complete Google Sign-In</string>
+    <string name="cloud_sync_signed_in_toast">Signed in — syncing your notes…</string>
+    <string name="cloud_sync_signed_out_toast">Signed out. Local notes remain safely on this device.</string>
+    <string name="cloud_sync_done_toast">Notes synced</string>
+
+    <!-- Sticky Quick-Add Notification -->
+    <string name="notif_sticky_badge">Quick Note</string>
+    <string name="notif_sticky_empty_title">Capture a note anytime</string>
+    <string name="notif_sticky_empty_body">Tap + Quick Note below to type and save directly from the notification shade.</string>
+    <string name="notif_sticky_summary_pinned_fmt">%1$d pinned · %2$d notes</string>
+    <string name="notif_sticky_summary_notes_fmt">%1$d notes</string>
+    <string name="notif_sticky_saved">✓ Saved</string>
+    <string name="notif_action_quick_note">+ Quick Note</string>
+    <string name="notif_action_quick_checklist">+ Checklist</string>
+    <string name="notif_action_open_app">Open</string>
+    <string name="notif_quick_note_hint">Type a quick note…</string>
+
+    <!-- Home Screen Widget -->
+    <string name="widget_name">SahlNotes Pinned &amp; Quick Add</string>
+    <string name="widget_description">View pinned notes and quickly create a Note, Checklist, or Voice note</string>
+    <string name="widget_pinned_count_fmt">%1$d pinned</string>
+    <string name="widget_empty_pinned">No pinned notes yet.\nPin a note or tap an icon above.</string>
+    <string name="widget_quick_note">New note</string>
+    <string name="widget_quick_checklist">New checklist</string>
+    <string name="widget_quick_voice">New voice note</string>
 
     <!-- Backup -->
     <string name="settings_backup_section">Local Backup</string>

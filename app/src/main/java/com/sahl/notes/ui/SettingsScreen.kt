@@ -1,5 +1,11 @@
 package com.sahl.notes.ui
 
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -8,6 +14,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,17 +27,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.ImportExport
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
@@ -59,11 +71,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.sahl.notes.BuildConfig
 import com.sahl.notes.R
 import com.sahl.notes.data.AppLanguage
 import com.sahl.notes.data.Updater
+import com.sahl.notes.sync.CloudSyncState
+import com.sahl.notes.sync.CloudSyncStatus
 import com.sahl.notes.ui.components.SahlPillToggle
 import com.sahl.notes.ui.components.SahlUnionStrip
 import com.sahl.notes.ui.theme.DangerRed
@@ -79,6 +95,7 @@ import com.sahl.notes.ui.theme.TextSecondary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -86,9 +103,15 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(
     gentleRemembranceEnabled: Boolean,
+    stickyQuickAddEnabled: Boolean,
+    cloudSyncStatus: CloudSyncStatus,
     currentLanguage: AppLanguage,
     updaterState: UpdaterUiState,
     onToggleGentleRemembrance: (Boolean) -> Unit,
+    onToggleStickyQuickAdd: (Boolean) -> Unit,
+    onSignInWithGoogle: (Activity, (Boolean, String?) -> Unit) -> Unit,
+    onSyncNow: ((Boolean, Boolean) -> Unit) -> Unit,
+    onSignOut: (() -> Unit) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
     onExportBackupJson: suspend () -> com.sahl.notes.data.BackupExportResult,
     onImportBackupJson: suspend (String) -> com.sahl.notes.data.BackupImportResult,
@@ -102,6 +125,20 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     var backupStatus by remember { mutableStateOf<String?>(null) }
     var dismissedUpdateTag by remember { mutableStateOf<String?>(null) }
+
+    val stickyNotifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            onToggleStickyQuickAdd(true)
+        } else {
+            Toast.makeText(
+                context,
+                context.getString(R.string.notif_permission_denied),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -219,11 +256,270 @@ fun SettingsScreen(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Preferences Card (Gentle Remembrance)
+            // Account & Cloud Sync Card
+            SettingsCard(
+                icon = if (cloudSyncStatus.account != null) Icons.Rounded.CloudDone else Icons.Rounded.CloudQueue,
+                title = stringResource(R.string.cloud_sync_section)
+            ) {
+                val account = cloudSyncStatus.account
+                if (account == null) {
+                    Text(
+                        text = stringResource(R.string.cloud_sync_signed_out_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    cloudSyncStatus.lastError?.takeIf { it.isNotBlank() }?.let { err ->
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DangerRed
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            val activity = context.findActivity()
+                            if (activity == null) {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.cloud_sync_unavailable),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                return@Button
+                            }
+                            onSignInWithGoogle(activity) { ok, errMsg ->
+                                if (ok) {
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.cloud_sync_signed_in_toast),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else if (!errMsg.isNullOrBlank()) {
+                                    Toast.makeText(context, errMsg, Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        },
+                        enabled = !cloudSyncStatus.isSigningIn,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = GoldAccent,
+                            contentColor = EmeraldBackground
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (cloudSyncStatus.isSigningIn) {
+                            CircularProgressIndicator(
+                                color = EmeraldBackground,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.cloud_sync_signing_in))
+                        } else {
+                            Text(stringResource(R.string.cloud_sync_sign_in_google))
+                        }
+                    }
+                } else {
+                    val statusLabel = when (cloudSyncStatus.state) {
+                        CloudSyncState.SYNCED -> stringResource(R.string.cloud_sync_status_synced)
+                        CloudSyncState.SYNCING -> stringResource(R.string.cloud_sync_status_syncing)
+                        CloudSyncState.OFFLINE -> stringResource(R.string.cloud_sync_status_offline)
+                        CloudSyncState.ERROR -> stringResource(R.string.cloud_sync_status_error)
+                        CloudSyncState.SIGNED_OUT -> ""
+                    }
+                    val statusColor = when (cloudSyncStatus.state) {
+                        CloudSyncState.SYNCED -> MintConfirm
+                        CloudSyncState.SYNCING -> GoldAccent
+                        CloudSyncState.OFFLINE -> GoldAccent
+                        CloudSyncState.ERROR -> DangerRed
+                        CloudSyncState.SIGNED_OUT -> TextSecondary
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(EmeraldChip),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val initial = account.displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "S"
+                            Text(
+                                text = initial,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = GoldAccent
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = account.displayName.ifBlank { account.email },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (account.email.isNotBlank()) {
+                                Text(
+                                    text = account.email,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = statusColor.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f))
+                        ) {
+                            Text(
+                                text = statusLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = statusColor,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    val lastSyncText = if (cloudSyncStatus.lastSyncedAtMs > 0L) {
+                        val formatted = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                            .format(Date(cloudSyncStatus.lastSyncedAtMs))
+                        stringResource(R.string.cloud_sync_last_synced_fmt, formatted)
+                    } else {
+                        stringResource(R.string.cloud_sync_never_synced)
+                    }
+                    Text(
+                        text = lastSyncText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted
+                    )
+
+                    cloudSyncStatus.lastError?.takeIf { it.isNotBlank() }?.let { err ->
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DangerRed
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                onSyncNow { _, ok ->
+                                    if (ok) {
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.cloud_sync_done_toast),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            },
+                            enabled = cloudSyncStatus.state != CloudSyncState.SYNCING,
+                            border = BorderStroke(1.dp, GoldAccent),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            if (cloudSyncStatus.state == CloudSyncState.SYNCING) {
+                                CircularProgressIndicator(
+                                    color = GoldAccent,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Sync,
+                                    contentDescription = null,
+                                    tint = GoldAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.cloud_sync_sync_now), color = GoldAccent)
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                onSignOut {
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.cloud_sync_signed_out_toast),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
+                            border = BorderStroke(1.dp, EmeraldBorder),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                contentDescription = null,
+                                tint = TextSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.cloud_sync_sign_out), color = TextSecondary)
+                        }
+                    }
+                }
+            }
+
+            // Preferences Card (Gentle Remembrance + Sticky Quick-Add Shade Note)
             SettingsCard(
                 icon = Icons.Rounded.AutoAwesome,
                 title = stringResource(R.string.settings_preferences_section)
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_sticky_quick_add_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_sticky_quick_add_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+                    SahlPillToggle(
+                        checked = stickyQuickAddEnabled,
+                        onCheckedChange = { wantEnabled ->
+                            if (wantEnabled &&
+                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.POST_NOTIFICATIONS
+                                ) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                stickyNotifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                onToggleStickyQuickAdd(wantEnabled)
+                            }
+                        }
+                    )
+                }
+
+                HorizontalDivider(color = EmeraldBorder.copy(alpha = 0.55f))
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -570,4 +866,10 @@ private fun SettingsActionRow(
             )
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

@@ -6,7 +6,9 @@ import com.sahl.notes.data.SahlNotesRepository
 import com.sahl.notes.media.MediaStorage
 import com.sahl.notes.notifications.ReminderScheduler
 import com.sahl.notes.notifications.SahlNotif
+import com.sahl.notes.sync.CloudSyncManager
 import com.sahl.notes.ui.theme.ThmanyahFonts
+import com.sahl.notes.widget.SahlNotesWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,15 +22,29 @@ class SahlNotesApp : Application() {
             onDeleteMediaPaths = { paths -> MediaStorage.deleteRelativePaths(this, paths) }
         )
     }
+    val cloudSyncManager: CloudSyncManager by lazy {
+        CloudSyncManager(this, repository)
+    }
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
         runCatching { SahlNotif.ensureChannels(this) }
+        repository.addLocalMutationListener {
+            cloudSyncManager.onLocalWrite()
+        }
+        repository.addSurfaceRefreshListener {
+            appScope.launch {
+                runCatching { SahlNotif.refreshStickyQuickAdd(this@SahlNotesApp, repository) }
+                runCatching { SahlNotesWidgetProvider.refreshAllNow(this@SahlNotesApp) }
+            }
+        }
+        cloudSyncManager.install(this)
         appScope.launch {
             runCatching { ThmanyahFonts.warmUp(this@SahlNotesApp) }
             runCatching { repository.purgeExpiredTrash() }
             runCatching { ReminderScheduler.rescheduleAll(this@SahlNotesApp, repository) }
+            runCatching { SahlNotesWidgetProvider.refreshAllNow(this@SahlNotesApp) }
         }
     }
 }

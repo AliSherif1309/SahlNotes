@@ -8,9 +8,11 @@ import com.sahl.notes.domain.GoogleKeepImporter
 import com.sahl.notes.domain.KeepImportSummary
 import com.sahl.notes.domain.ParsedKeepNote
 import com.sahl.notes.domain.TrashPolicy
+import com.sahl.notes.sync.CloudSyncEngine
 import kotlinx.coroutines.flow.Flow
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArraySet
 
 data class BackupExportResult(
     val json: String,
@@ -29,6 +31,33 @@ class SahlNotesRepository(
     private val onDeleteMediaPaths: (List<String>) -> Unit = {}
 ) {
     private val dao: SahlNotesDao = database.dao()
+    private val localMutationListeners = CopyOnWriteArraySet<() -> Unit>()
+    private val surfaceRefreshListeners = CopyOnWriteArraySet<() -> Unit>()
+
+    fun addLocalMutationListener(listener: () -> Unit) {
+        localMutationListeners.add(listener)
+    }
+
+    fun removeLocalMutationListener(listener: () -> Unit) {
+        localMutationListeners.remove(listener)
+    }
+
+    fun addSurfaceRefreshListener(listener: () -> Unit) {
+        surfaceRefreshListeners.add(listener)
+    }
+
+    fun removeSurfaceRefreshListener(listener: () -> Unit) {
+        surfaceRefreshListeners.remove(listener)
+    }
+
+    private fun notifyLocalMutation() {
+        localMutationListeners.forEach { runCatching { it() } }
+        surfaceRefreshListeners.forEach { runCatching { it() } }
+    }
+
+    private fun notifySurfaceRefresh() {
+        surfaceRefreshListeners.forEach { runCatching { it() } }
+    }
 
     fun observeActiveNotes(): Flow<List<NoteWithDetails>> = dao.observeActiveNotes()
 
@@ -45,6 +74,101 @@ class SahlNotesRepository(
     suspend fun getNotesWithActiveReminders(): List<NoteWithDetails> = dao.getNotesWithActiveReminders()
 
     suspend fun getNotesPinnedToShade(): List<NoteWithDetails> = dao.getNotesPinnedToShade()
+
+    suspend fun getActivePinnedNotes(): List<NoteWithDetails> = dao.getActivePinnedNotes()
+
+    suspend fun getActiveNotesSnapshot(): List<NoteWithDetails> = dao.getActiveNotesSnapshot()
+
+    suspend fun getMostRecentActiveNote(): NoteWithDetails? = dao.getMostRecentActiveNote()
+
+    suspend fun getAllNotesForSync(): List<CloudSyncEngine.LocalNoteBundle> {
+        val notes = dao.getAllNotesRaw()
+        val itemsByNote = dao.getAllChecklistItemsRaw().groupBy { it.noteId }
+        val refsByNote = dao.getAllCrossRefsRaw().groupBy { it.noteId }
+        return notes.map { note ->
+            CloudSyncEngine.LocalNoteBundle(
+                note = note,
+                checklistItems = itemsByNote[note.id].orEmpty().sortedBy { it.position },
+                labelIds = refsByNote[note.id].orEmpty().map { it.labelId }.distinct().sorted()
+            )
+        }
+    }
+
+    suspend fun getAllLabelsForSync(): List<LabelEntity> = dao.getAllLabelsRaw()
+
+    suspend fun applyCloudMergePlan(
+        plan: CloudSyncEngine.NoteSyncMergePlan,
+        pendingNoteLabelIds: MutableMap<String, List<String>>? = null
+    ) {
+        if (!plan.hasLocalChanges) return
+        val pathsToDelete = mutableListOf<String>()
+        database.withTransaction {
+            if (plan.labelsToSaveLocally.isNotEmpty()) {
+                dao.upsertLabels(plan.labelsToSaveLocally)
+                for (label in plan.labelsToSaveLocally) {
+                    if (label.deleted) {
+                        dao.deleteCrossRefsForLabel(label.id)
+                    }
+                }
+            }
+
+            val knownLabelIds = dao.getAllLabelsRaw().mapTo(HashSet()) { it.id }
+
+            for (bundle in plan.notesToSaveLocally) {
+                val note = bundle.note
+                dao.upsertNote(note)
+                if (note.deleted) {
+                    pathsToDelete.addAll(dao.getAttachmentsForNote(note.id).map { it.localPath })
+                    dao.deleteAttachmentsForNote(note.id)
+                    dao.deleteChecklistItemsForNote(note.id)
+                    dao.deleteCrossRefsForNote(note.id)
+                    pendingNoteLabelIds?.remove(note.id)
+                } else {
+                    if (note.type == NoteType.CHECKLIST) {
+                        dao.replaceChecklistItems(
+                            note.id,
+                            ChecklistOrdering.reindexGrouped(bundle.checklistItems.map { it.copy(noteId = note.id) })
+                        )
+                    } else {
+                        dao.deleteChecklistItemsForNote(note.id)
+                    }
+                    val validIds = bundle.labelIds.filter { it in knownLabelIds }
+                    dao.replaceNoteLabels(note.id, validIds)
+                    if (pendingNoteLabelIds != null) {
+                        if (validIds.size < bundle.labelIds.size) {
+                            pendingNoteLabelIds[note.id] = bundle.labelIds
+                        } else {
+                            pendingNoteLabelIds.remove(note.id)
+                        }
+                    }
+                }
+            }
+
+            // Reconcile any note labels that arrived before their label docs
+            if (plan.labelsToSaveLocally.isNotEmpty() && !pendingNoteLabelIds.isNullOrEmpty()) {
+                val resolved = mutableListOf<String>()
+                for ((noteId, desiredIds) in pendingNoteLabelIds.entries) {
+                    val existingNote = dao.getRawNoteById(noteId)
+                    if (existingNote == null || existingNote.deleted) {
+                        resolved.add(noteId)
+                        continue
+                    }
+                    val validIds = desiredIds.filter { it in knownLabelIds }
+                    if (validIds.isNotEmpty()) {
+                        dao.replaceNoteLabels(noteId, validIds)
+                    }
+                    if (validIds.size == desiredIds.size) {
+                        resolved.add(noteId)
+                    }
+                }
+                resolved.forEach { pendingNoteLabelIds.remove(it) }
+            }
+        }
+        if (pathsToDelete.isNotEmpty()) {
+            onDeleteMediaPaths(pathsToDelete)
+        }
+        notifySurfaceRefresh()
+    }
 
     suspend fun createNote(
         type: NoteType,
@@ -87,6 +211,7 @@ class SahlNotesRepository(
                 dao.upsertAttachments(initialAttachments.map { it.copy(noteId = noteId) })
             }
         }
+        notifyLocalMutation()
         return note
     }
 
@@ -123,12 +248,14 @@ class SahlNotesRepository(
                 dao.deleteChecklistItemsForNote(noteId)
             }
         }
+        notifyLocalMutation()
     }
 
     suspend fun deleteEmptyNoteIfUnused(noteId: String): Boolean {
         val full = dao.getNoteById(noteId) ?: return false
         if (full.isEffectivelyEmpty() && !full.note.isTrashed && !full.note.isArchived) {
             dao.hardDeleteNote(noteId)
+            notifySurfaceRefresh()
             return true
         }
         return false
@@ -145,12 +272,14 @@ class SahlNotesRepository(
                 updatedAtMs = nowMs
             )
         )
+        notifyLocalMutation()
     }
 
     suspend fun setColor(noteId: String, color: NoteColor, nowMs: Long = clock()) {
         val existing = dao.getRawNoteById(noteId) ?: return
         if (existing.deleted || existing.isTrashed) return
         dao.upsertNote(existing.copy(colorKey = color.key, updatedAtMs = nowMs))
+        notifyLocalMutation()
     }
 
     suspend fun setReminder(
@@ -167,6 +296,7 @@ class SahlNotesRepository(
             updatedAtMs = nowMs
         )
         dao.upsertNote(updated)
+        notifyLocalMutation()
         return updated
     }
 
@@ -178,6 +308,7 @@ class SahlNotesRepository(
         val existing = dao.getRawNoteById(noteId) ?: return null
         if (existing.deleted || existing.isTrashed) return null
         dao.upsertNote(existing.copy(isPinnedToShade = pinned, updatedAtMs = nowMs))
+        notifyLocalMutation()
         return dao.getNoteById(noteId)
     }
 
@@ -188,6 +319,7 @@ class SahlNotesRepository(
             dao.upsertAttachment(attachment)
             dao.upsertNote(note.copy(updatedAtMs = nowMs))
         }
+        notifyLocalMutation()
     }
 
     suspend fun updateAttachmentTranscript(
@@ -202,6 +334,7 @@ class SahlNotesRepository(
                 dao.upsertNote(note.copy(updatedAtMs = nowMs))
             }
         }
+        notifyLocalMutation()
     }
 
     suspend fun deleteAttachment(attachmentId: String, nowMs: Long = clock()): NoteAttachmentEntity? {
@@ -214,7 +347,10 @@ class SahlNotesRepository(
                 dao.upsertNote(note.copy(updatedAtMs = nowMs))
             }
         }
-        removed?.let { onDeleteMediaPaths(listOf(it.localPath)) }
+        removed?.let {
+            onDeleteMediaPaths(listOf(it.localPath))
+            notifyLocalMutation()
+        }
         return removed
     }
 
@@ -231,6 +367,7 @@ class SahlNotesRepository(
                 updatedAtMs = nowMs
             )
         )
+        notifyLocalMutation()
     }
 
     suspend fun moveToTrash(noteId: String, nowMs: Long = clock()): NoteEntity? {
@@ -248,6 +385,7 @@ class SahlNotesRepository(
                 updatedAtMs = nowMs
             )
         )
+        notifyLocalMutation()
         return existing
     }
 
@@ -268,6 +406,7 @@ class SahlNotesRepository(
                 updatedAtMs = nowMs
             )
         )
+        notifyLocalMutation()
     }
 
     suspend fun deleteForever(noteId: String, nowMs: Long = clock()) {
@@ -280,6 +419,7 @@ class SahlNotesRepository(
             dao.tombstoneNote(noteId, nowMs)
         }
         if (paths.isNotEmpty()) onDeleteMediaPaths(paths)
+        notifyLocalMutation()
     }
 
     suspend fun emptyTrash(nowMs: Long = clock()): Int {
@@ -297,6 +437,7 @@ class SahlNotesRepository(
             }
         }
         if (paths.isNotEmpty()) onDeleteMediaPaths(paths)
+        if (count > 0) notifyLocalMutation()
         return count
     }
 
@@ -317,6 +458,7 @@ class SahlNotesRepository(
             }
         }
         if (paths.isNotEmpty()) onDeleteMediaPaths(paths)
+        if (purged > 0) notifyLocalMutation()
         return purged
     }
 
@@ -332,6 +474,7 @@ class SahlNotesRepository(
             deleted = false
         )
         dao.upsertLabel(created)
+        notifyLocalMutation()
         return created
     }
 
@@ -343,6 +486,7 @@ class SahlNotesRepository(
         val duplicate = dao.findActiveLabelByName(name)
         if (duplicate != null && duplicate.id != labelId) return false
         dao.upsertLabel(existing.copy(name = name, updatedAtMs = nowMs))
+        notifyLocalMutation()
         return true
     }
 
@@ -351,6 +495,7 @@ class SahlNotesRepository(
             dao.deleteCrossRefsForLabel(labelId)
             dao.tombstoneLabel(labelId, nowMs)
         }
+        notifyLocalMutation()
     }
 
     suspend fun setNoteLabelAttached(
@@ -369,6 +514,7 @@ class SahlNotesRepository(
             }
             dao.upsertNote(note.copy(updatedAtMs = nowMs))
         }
+        notifyLocalMutation()
     }
 
     suspend fun exportBackupJson(nowMs: Long = clock()): BackupExportResult {
@@ -431,6 +577,9 @@ class SahlNotesRepository(
                     if (!note.deleted) importedNotes++
                 }
             }
+        }
+        if (importedNotes > 0 || importedLabels > 0) {
+            notifyLocalMutation()
         }
         return BackupImportResult(
             importedNotes = importedNotes,
@@ -520,6 +669,9 @@ class SahlNotesRepository(
                 }
                 imported++
             }
+        }
+        if (imported > 0 || createdLabels > 0) {
+            notifyLocalMutation()
         }
         return KeepImportSummary(
             importedNotes = imported,

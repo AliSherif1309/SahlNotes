@@ -5,6 +5,7 @@
 <br/><br/>
 
 <a href="https://github.com/AliSherif1309/SahlNotes/releases/latest"><img src="https://img.shields.io/github/v/release/AliSherif1309/SahlNotes?label=Download%20APK&color=0B5D4B&style=for-the-badge" alt="Download APK"/></a>
+<a href="https://alisherif1309.github.io/SahlNotes/"><img src="https://img.shields.io/badge/Web%20App-PWA%20Live-E5BC54?style=for-the-badge&labelColor=091E18" alt="Web App PWA"/></a>
 <img src="https://img.shields.io/badge/Language-Arabic%20%26%20English-D4AF37?style=for-the-badge" alt="Arabic & English"/>
 <img src="https://img.shields.io/badge/Privacy-Ad--Free%20%26%20Offline-073D32?style=for-the-badge" alt="Ad-Free & Offline"/>
 <img src="https://img.shields.io/badge/UI-Compose%20%26%20Material%203-1E8A70?style=for-the-badge" alt="Jetpack Compose & Material 3"/>
@@ -23,6 +24,10 @@
 | **Voice Notes & WebP Images** | Lightweight local `AAC/M4A` voice recording with inline playback bars on both cards and editor + 1-tap speech-to-text transcription; Camera & Gallery photos compressed automatically to local `WebP` (`max 1600px`, quality `80`) with full-screen pinch-to-zoom viewer. |
 | **1-Tap Share Target (`ACTION_SEND`)** | Share any text, link, or photo from any Android app into a transparent Sahl bottom sheet to save straight into `SahlNotes` in 1 tap. |
 | **Google Keep Takeout Import & JSON Backup** | Import Google Takeout `.zip` archives or individual Keep `.json` files (preserving notes, checklists, labels, colors, pin/archive/trash flags, and timestamps without duplicates), plus full local SAF JSON backup & restore. |
+| **Google Sign-In & Real-Time Firestore Sync** | Optional offline-first cloud sync via Firebase Auth (Credential Manager) + Firestore (`users/{uid}/notes` & `labels`) with Last-Write-Wins (`updatedAtMs`) & tombstone resolution; Room remains the instant local source of truth. |
+| **Sticky Quick-Add Shade Note (`RemoteInput`)** | Silent persistent `SahlNotif` emerald/gold card in the notification shade (auto-restored on reboot) with **`+ Quick Note`** direct-reply to jot and sync notes from any app without opening SahlNotes, plus **`+ Checklist`** and **`Open`**. |
+| **Dark-Emerald Home Screen Widget** | Scrollable home screen widget displaying pinned notes + 3 quick-create buttons (**Note**, **Checklist**, **Voice**) in Sahl's emerald/gold theme with EN/AR strings. |
+| **Installable Web App (PWA)** | Live at **[alisherif1309.github.io/SahlNotes](https://alisherif1309.github.io/SahlNotes/)** — zero-build-step dark-emerald PWA with real-time Firestore sync, pinned sticky quick-capture bar, sticky focus/pop-out mode, 2-column masonry / list toggle, Arabic-normalized search, and desktop reminder notifications. |
 | **Emerald, Gold & Offline Thmanyah** | Dark emerald (`#091E18` / `#0E2A22`), Sahl Gold (`#E5BC54`), Mint Confirm (`#1FD199`), bundled offline **Thmanyah Sans**, 100% EN/AR + RTL parity, Android 15 edge-to-edge safe-area insets, and a built-in GitHub Releases updater. |
 
 ## Install in Seconds

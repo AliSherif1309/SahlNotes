@@ -18,6 +18,7 @@ enum class AppLanguage(val code: String) {
 object AppPrefs {
     private const val PREFS_NAME = "sahl_notes_prefs"
     private const val KEY_GENTLE_REMEMBRANCE = "gentle_remembrance"
+    private const val KEY_STICKY_QUICK_ADD = "sticky_quick_add_shade"
     private const val KEY_GRID_VIEW = "grid_view"
     private const val KEY_LANGUAGE = "language"
 
@@ -29,6 +30,13 @@ object AppPrefs {
 
     fun setGentleRemembranceEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_GENTLE_REMEMBRANCE, enabled).apply()
+    }
+
+    fun isStickyQuickAddEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_STICKY_QUICK_ADD, false)
+
+    fun setStickyQuickAddEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_STICKY_QUICK_ADD, enabled).apply()
     }
 
     fun isGridView(context: Context): Boolean =

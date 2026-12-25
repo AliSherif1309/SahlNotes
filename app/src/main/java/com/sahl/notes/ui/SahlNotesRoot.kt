@@ -76,6 +76,8 @@ fun SahlNotesRoot(
     val labels by viewModel.labels.collectAsState()
     val currentLanguage by viewModel.language.collectAsState()
     val gentleRemembrance by viewModel.gentleRemembranceEnabled.collectAsState()
+    val stickyQuickAdd by viewModel.stickyQuickAddEnabled.collectAsState()
+    val cloudSyncStatus by viewModel.cloudSyncStatus.collectAsState()
     val updaterState by viewModel.updaterState.collectAsState()
 
     // Exact 5-second Undo Snackbar handler
@@ -289,6 +291,7 @@ fun SahlNotesRoot(
                     NoteEditorScreen(
                         noteId = current.noteId,
                         isNewlyCreated = current.isNewlyCreated,
+                        autoStartVoice = current.autoStartVoice,
                         viewModel = viewModel,
                         allLabels = labels,
                         onBack = {}
@@ -311,9 +314,15 @@ fun SahlNotesRoot(
                 ScreenRoute.Settings -> {
                     SettingsScreen(
                         gentleRemembranceEnabled = gentleRemembrance,
+                        stickyQuickAddEnabled = stickyQuickAdd,
+                        cloudSyncStatus = cloudSyncStatus,
                         currentLanguage = currentLanguage,
                         updaterState = updaterState,
                         onToggleGentleRemembrance = viewModel::setGentleRemembrance,
+                        onToggleStickyQuickAdd = viewModel::setStickyQuickAddEnabled,
+                        onSignInWithGoogle = viewModel::signInWithGoogle,
+                        onSyncNow = viewModel::syncNow,
+                        onSignOut = viewModel::signOut,
                         onSelectLanguage = onLanguageChanged,
                         onExportBackupJson = viewModel::exportBackupJson,
                         onImportBackupJson = viewModel::importBackupJson,
