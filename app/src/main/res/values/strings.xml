@@ -269,4 +269,81 @@
     <string name="settings_about_section">About</string>
     <string name="settings_about_subtitle">Offline-first notes &amp; checklists crafted for speed, privacy, and Arabic/English clarity.</string>
     <string name="settings_repo_label">GitHub Repository</string>
+
+    <!-- v0.4.0 Smart Filters -->
+    <string name="filter_checklists">Checklists</string>
+    <string name="filter_voice">Voice</string>
+    <string name="filter_images">Images</string>
+    <string name="filter_reminders">Reminders</string>
+    <string name="filter_locked">Locked</string>
+    <string name="empty_checklists">No checklists yet</string>
+    <string name="empty_voice">No voice notes yet</string>
+    <string name="empty_images">No notes with images</string>
+    <string name="empty_reminders">No notes with reminders</string>
+    <string name="empty_locked">No locked notes</string>
+    <string name="empty_hashtag">No notes with #%1$s</string>
+
+    <!-- v0.4.0 Biometric Vault (Locked Notes) -->
+    <string name="lock_note">Lock note</string>
+    <string name="unlock_note">Unlock note</string>
+    <string name="locked_note_title_fallback">Locked note</string>
+    <string name="locked_note_hidden_preview">Locked · Tap to unlock</string>
+    <string name="locked_note_notif_preview">Locked note — tap to unlock</string>
+    <string name="note_locked_toast">Note locked</string>
+    <string name="note_unlocked_toast">Note unlocked</string>
+    <string name="vault_prompt_title">Unlock private note</string>
+    <string name="vault_prompt_subtitle">Use fingerprint, face, or device PIN to continue</string>
+    <string name="vault_no_device_security">Set up a device screen lock or biometric in Android Settings to lock notes</string>
+    <string name="vault_auth_failed">Authentication failed</string>
+
+    <!-- v0.4.0 Version History -->
+    <string name="version_history">Version history</string>
+    <string name="version_history_subtitle">Up to 10 recent local snapshots</string>
+    <string name="version_history_empty">No earlier versions yet</string>
+    <string name="version_history_empty_hint">Snapshots are saved automatically when you make meaningful edits.</string>
+    <string name="version_restore">Restore</string>
+    <string name="version_restored_toast">Restored earlier version</string>
+    <string name="version_snapshot_checklist_count">%1$d items</string>
+
+    <!-- v0.4.0 Smart Checklists & SahlTasks Handoff -->
+    <string name="checklist_progress_fmt">%1$d/%2$d</string>
+    <string name="send_to_sahl_tasks">Send to SahlTasks</string>
+    <string name="sent_to_sahl_tasks_toast">Copied &amp; opening SahlTasks</string>
+
+    <!-- v0.4.0 Rich Writing (Markdown, Hashtags, Wiki Links) -->
+    <string name="preview_markdown">Preview</string>
+    <string name="edit_markdown">Edit</string>
+    <string name="detected_hashtags">Hashtags</string>
+    <string name="detected_wiki_links">Linked notes</string>
+    <string name="wiki_link_not_found_create">Create \"%1$s\"</string>
+    <string name="wiki_link_created_toast">Created linked note</string>
+
+    <!-- v0.4.0 Offline Image OCR -->
+    <string name="ocr_extract_text">Extract Text</string>
+    <string name="ocr_extracting">Extracting text…</string>
+    <string name="ocr_extracted_toast">Extracted text added to note</string>
+    <string name="ocr_no_text_found">No readable text detected in this image</string>
+    <string name="ocr_failed_toast">Could not extract text from image</string>
+
+    <!-- v0.4.0 Native PDF Export & Quick Settings Tile -->
+    <string name="export_pdf">Export PDF</string>
+    <string name="export_pdf_failed">Could not export PDF</string>
+    <string name="quick_tile_label">New Note</string>
+
+    <!-- v0.4.0 Starter Templates -->
+    <string name="templates_button">Template</string>
+    <string name="templates_sheet_title">Starter Templates</string>
+    <string name="templates_sheet_subtitle">Start fast with a ready-made layout</string>
+    <string name="template_meeting_title">Meeting Notes</string>
+    <string name="template_meeting_subtitle">Agenda, key decisions, and action items</string>
+    <string name="template_meeting_body">## Agenda\n- \n\n## Key Decisions\n- \n\n## Action Items\n- [ ] \n\n#meeting</string>
+    <string name="template_travel_title">Travel Packing Checklist</string>
+    <string name="template_travel_subtitle">Reusable essentials for every trip</string>
+    <string name="template_travel_items">Passport &amp; ID\nPhone charger &amp; power bank\nTravel adapter\nClothes &amp; jacket\nPrayer mat\nMedications &amp; first aid\nToiletries\nTickets &amp; hotel booking</string>
+    <string name="template_adhkar_title">Daily Gratitude &amp; Adhkar</string>
+    <string name="template_adhkar_subtitle">Morning &amp; evening remembrance checklist</string>
+    <string name="template_adhkar_items">Morning Adhkar (أذكار الصباح)\nDaily Quran portion\nGratitude — Alhamdulillah for 3 blessings today\nEvening Adhkar (أذكار المساء)\nDua for family &amp; loved ones\nBefore-sleep Adhkar</string>
+    <string name="template_worklog_title">Equipment / Work Log</string>
+    <string name="template_worklog_subtitle">Site, inspection status, and follow-up</string>
+    <string name="template_worklog_body">**Unit / Equipment:** \n**Location / Site:** \n**Condition:** OK / Needs service\n\n## Findings\n- \n\n## Follow-Up\n- \n\n#worklog</string>
 </resources>

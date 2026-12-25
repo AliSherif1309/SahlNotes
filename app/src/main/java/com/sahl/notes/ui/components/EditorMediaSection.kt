@@ -17,8 +17,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -107,7 +109,9 @@ fun ImageThumbnailStrip(
     images: List<NoteAttachmentEntity>,
     noteColor: NoteColor,
     readOnly: Boolean,
+    extractingAttachmentId: String? = null,
     onOpenImage: (NoteAttachmentEntity) -> Unit,
+    onExtractText: ((NoteAttachmentEntity) -> Unit)? = null,
     onDeleteImage: (NoteAttachmentEntity) -> Unit
 ) {
     if (images.isEmpty()) return
@@ -118,6 +122,7 @@ fun ImageThumbnailStrip(
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         images.forEach { img ->
+            val isExtracting = extractingAttachmentId == img.id
             Box(
                 modifier = Modifier
                     .size(116.dp)
@@ -147,6 +152,44 @@ fun ImageThumbnailStrip(
                             tint = TextPrimary,
                             modifier = Modifier.size(14.dp)
                         )
+                    }
+                    if (onExtractText != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = EmeraldBackground.copy(alpha = 0.88f),
+                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f)),
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(6.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = extractingAttachmentId == null) { onExtractText(img) }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                if (isExtracting) {
+                                    CircularProgressIndicator(
+                                        color = GoldAccent,
+                                        strokeWidth = 1.6.dp,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DocumentScanner,
+                                        contentDescription = stringResource(R.string.ocr_extract_text),
+                                        tint = GoldAccent,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(R.string.ocr_extract_text),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = GoldAccent
+                                )
+                            }
+                        }
                     }
                 }
             }

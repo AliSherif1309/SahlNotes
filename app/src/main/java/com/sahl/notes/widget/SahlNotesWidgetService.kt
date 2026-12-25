@@ -54,16 +54,21 @@ class SahlNotesWidgetService : RemoteViewsService() {
         override fun getViewAt(position: Int): RemoteViews? {
             val entry = pinnedNotes.getOrNull(position) ?: return null
             val rawTitle = entry.note.title.trim()
-            val preview = ReminderLogic.formatPreviewLines(entry, maxLines = 2)
             val displayTitle: String
             val displayPreview: String
-            if (rawTitle.isNotEmpty()) {
-                displayTitle = rawTitle
-                displayPreview = preview
+            if (entry.note.isLocked) {
+                displayTitle = rawTitle.ifEmpty { localized.getString(R.string.locked_note_title_fallback) }
+                displayPreview = localized.getString(R.string.locked_note_hidden_preview)
             } else {
-                val lines = preview.lines().filter { it.isNotBlank() }
-                displayTitle = lines.firstOrNull() ?: localized.getString(R.string.untitled_note)
-                displayPreview = lines.drop(1).joinToString("\n")
+                val preview = ReminderLogic.formatPreviewLines(entry, maxLines = 2)
+                if (rawTitle.isNotEmpty()) {
+                    displayTitle = rawTitle
+                    displayPreview = preview
+                } else {
+                    val lines = preview.lines().filter { it.isNotBlank() }
+                    displayTitle = lines.firstOrNull() ?: localized.getString(R.string.untitled_note)
+                    displayPreview = lines.drop(1).joinToString("\n")
+                }
             }
 
             val dotColor = when (val color = NoteColor.fromKey(entry.note.colorKey)) {

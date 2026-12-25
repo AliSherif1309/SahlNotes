@@ -1,8 +1,10 @@
 package com.sahl.notes.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,15 +32,21 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PostAdd
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -65,11 +73,14 @@ import com.sahl.notes.R
 import com.sahl.notes.data.NoteColor
 import com.sahl.notes.data.NoteType
 import com.sahl.notes.data.NoteWithDetails
+import com.sahl.notes.data.SahlTasksHandoff
+import com.sahl.notes.domain.TemplateId
 import com.sahl.notes.ui.components.ColorPickerSheet
 import com.sahl.notes.ui.components.LabelsPickerSheet
 import com.sahl.notes.ui.components.NoteCard
 import com.sahl.notes.ui.components.NoteQuickActionsSheet
 import com.sahl.notes.ui.components.SahlConfirmDialog
+import com.sahl.notes.ui.components.TemplatesPickerSheet
 import com.sahl.notes.ui.components.copyNoteToClipboard
 import com.sahl.notes.ui.components.formatNoteForSharing
 import com.sahl.notes.ui.components.shareNoteText
@@ -93,25 +104,32 @@ fun HomeScreen(
     onSearchChange: (String) -> Unit,
     onToggleGridView: () -> Unit,
     onSelectFilter: (NotesFilter) -> Unit,
-    onOpenNote: (String) -> Unit,
+    onSelectHashtag: (String) -> Unit,
+    onOpenNote: (NoteWithDetails) -> Unit,
     onCreateNote: (NoteType) -> Unit,
+    onCreateFromTemplate: (TemplateId) -> Unit,
     onTogglePin: (String) -> Unit,
     onTogglePinToShade: (String, Boolean) -> Unit,
+    onToggleLock: (NoteWithDetails) -> Unit,
     onSetColor: (String, NoteColor) -> Unit,
     onToggleNoteLabel: (String, String, Boolean) -> Unit,
     onCreateLabelForNote: (String, String) -> Unit,
     onToggleArchive: (NoteWithDetails) -> Unit,
+    onExportPdf: (NoteWithDetails) -> Unit,
+    onSendToSahlTasks: (NoteWithDetails) -> Unit,
     onMoveToTrash: (String) -> Unit,
     onRestoreNote: (String) -> Unit,
     onDeleteForever: (String) -> Unit,
     onEmptyTrash: () -> Unit
 ) {
     val context = LocalContext.current
+    val sahlTasksInstalled = remember(context) { SahlTasksHandoff.isInstalled(context) }
     var actionTarget by remember { mutableStateOf<NoteWithDetails?>(null) }
     var colorTarget by remember { mutableStateOf<NoteWithDetails?>(null) }
     var labelsTarget by remember { mutableStateOf<NoteWithDetails?>(null) }
     var deleteForeverTarget by remember { mutableStateOf<NoteWithDetails?>(null) }
     var showEmptyTrashConfirm by remember { mutableStateOf(false) }
+    var showTemplatesSheet by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -203,8 +221,9 @@ fun HomeScreen(
                                 entry = entry,
                                 isGrid = state.isGridView,
                                 showTrashCountdown = false,
-                                onClick = { onOpenNote(entry.note.id) },
-                                onLongClick = { actionTarget = entry }
+                                onClick = { onOpenNote(entry) },
+                                onLongClick = { actionTarget = entry },
+                                onHashtagClick = onSelectHashtag
                             )
                         }
                         if (state.otherNotes.isNotEmpty()) {
@@ -225,8 +244,9 @@ fun HomeScreen(
                             entry = entry,
                             isGrid = state.isGridView,
                             showTrashCountdown = state.destination == NavDestination.TRASH,
-                            onClick = { onOpenNote(entry.note.id) },
-                            onLongClick = { actionTarget = entry }
+                            onClick = { onOpenNote(entry) },
+                            onLongClick = { actionTarget = entry },
+                            onHashtagClick = onSelectHashtag
                         )
                     }
                 }
@@ -238,6 +258,7 @@ fun HomeScreen(
             DualCreateBar(
                 onNewNote = { onCreateNote(NoteType.TEXT) },
                 onNewChecklist = { onCreateNote(NoteType.CHECKLIST) },
+                onOpenTemplates = { showTemplatesSheet = true },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
@@ -246,19 +267,30 @@ fun HomeScreen(
         }
     }
 
+    if (showTemplatesSheet) {
+        TemplatesPickerSheet(
+            onSelectTemplate = onCreateFromTemplate,
+            onDismiss = { showTemplatesSheet = false }
+        )
+    }
+
     // Long-press quick action sheet
     actionTarget?.let { target ->
         NoteQuickActionsSheet(
             entry = target,
+            showSendToSahlTasks = sahlTasksInstalled,
             onPinToggle = { onTogglePin(target.note.id) },
             onTogglePinToShade = {
                 onTogglePinToShade(target.note.id, !target.note.isPinnedToShade)
             },
+            onToggleLock = { onToggleLock(target) },
             onPickColor = { colorTarget = target },
             onPickLabels = { labelsTarget = target },
             onArchiveToggle = { onToggleArchive(target) },
             onCopy = { copyNoteToClipboard(context, formatNoteForSharing(target)) },
             onShare = { shareNoteText(context, target.note.title, formatNoteForSharing(target)) },
+            onExportPdf = { onExportPdf(target) },
+            onSendToSahlTasks = { onSendToSahlTasks(target) },
             onTrash = { onMoveToTrash(target.note.id) },
             onRestore = { onRestoreNote(target.note.id) },
             onDeleteForever = { deleteForeverTarget = target },
@@ -411,21 +443,70 @@ private fun FilterChipStrip(
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        val activeHashtag = state.filter as? NotesFilter.Hashtag
+        if (activeHashtag != null) {
+            item(key = "chip_active_hashtag") {
+                SahlFilterChip(
+                    selected = true,
+                    label = "#${activeHashtag.tag}",
+                    leadingIcon = Icons.Rounded.Tag,
+                    onClick = { onSelectFilter(NotesFilter.All) }
+                )
+            }
+        }
         item(key = "chip_all") {
-            val selected = state.filter == NotesFilter.All
             SahlFilterChip(
-                selected = selected,
+                selected = state.filter == NotesFilter.All,
                 label = stringResource(R.string.filter_all),
                 onClick = { onSelectFilter(NotesFilter.All) }
             )
         }
         item(key = "chip_pinned") {
-            val selected = state.filter == NotesFilter.Pinned
             SahlFilterChip(
-                selected = selected,
+                selected = state.filter == NotesFilter.Pinned,
                 label = stringResource(R.string.filter_pinned),
                 leadingIcon = Icons.Rounded.PushPin,
                 onClick = { onSelectFilter(NotesFilter.Pinned) }
+            )
+        }
+        item(key = "chip_checklists") {
+            SahlFilterChip(
+                selected = state.filter == NotesFilter.Checklists,
+                label = stringResource(R.string.filter_checklists),
+                leadingIcon = Icons.Rounded.CheckBox,
+                onClick = { onSelectFilter(NotesFilter.Checklists) }
+            )
+        }
+        item(key = "chip_voice") {
+            SahlFilterChip(
+                selected = state.filter == NotesFilter.Voice,
+                label = stringResource(R.string.filter_voice),
+                leadingIcon = Icons.Rounded.Mic,
+                onClick = { onSelectFilter(NotesFilter.Voice) }
+            )
+        }
+        item(key = "chip_images") {
+            SahlFilterChip(
+                selected = state.filter == NotesFilter.Images,
+                label = stringResource(R.string.filter_images),
+                leadingIcon = Icons.Rounded.Image,
+                onClick = { onSelectFilter(NotesFilter.Images) }
+            )
+        }
+        item(key = "chip_reminders") {
+            SahlFilterChip(
+                selected = state.filter == NotesFilter.Reminders,
+                label = stringResource(R.string.filter_reminders),
+                leadingIcon = Icons.Rounded.Alarm,
+                onClick = { onSelectFilter(NotesFilter.Reminders) }
+            )
+        }
+        item(key = "chip_locked") {
+            SahlFilterChip(
+                selected = state.filter == NotesFilter.Locked,
+                label = stringResource(R.string.filter_locked),
+                leadingIcon = Icons.Rounded.Lock,
+                onClick = { onSelectFilter(NotesFilter.Locked) }
             )
         }
         items(items = state.labels, key = { "chip_${it.id}" }) { label ->
@@ -567,6 +648,12 @@ private fun HomeEmptyState(state: HomeUiState) {
         state.destination == NavDestination.ARCHIVE -> Icons.Rounded.Archive
         state.destination == NavDestination.TRASH -> Icons.Rounded.DeleteOutline
         state.filter == NotesFilter.Pinned -> Icons.Rounded.PushPin
+        state.filter == NotesFilter.Checklists -> Icons.Rounded.CheckBox
+        state.filter == NotesFilter.Voice -> Icons.Rounded.Mic
+        state.filter == NotesFilter.Images -> Icons.Rounded.Image
+        state.filter == NotesFilter.Reminders -> Icons.Rounded.Alarm
+        state.filter == NotesFilter.Locked -> Icons.Rounded.Lock
+        state.filter is NotesFilter.Hashtag -> Icons.Rounded.Tag
         state.filter is NotesFilter.Label -> Icons.AutoMirrored.Rounded.Label
         else -> Icons.Rounded.EditNote
     }
@@ -626,6 +713,12 @@ private fun HomeEmptyState(state: HomeUiState) {
                 state.destination == NavDestination.ARCHIVE -> stringResource(R.string.empty_archive)
                 state.destination == NavDestination.TRASH -> stringResource(R.string.empty_trash)
                 state.filter == NotesFilter.Pinned -> stringResource(R.string.empty_pinned)
+                state.filter == NotesFilter.Checklists -> stringResource(R.string.empty_checklists)
+                state.filter == NotesFilter.Voice -> stringResource(R.string.empty_voice)
+                state.filter == NotesFilter.Images -> stringResource(R.string.empty_images)
+                state.filter == NotesFilter.Reminders -> stringResource(R.string.empty_reminders)
+                state.filter == NotesFilter.Locked -> stringResource(R.string.empty_locked)
+                state.filter is NotesFilter.Hashtag -> stringResource(R.string.empty_hashtag, state.filter.tag)
                 else -> stringResource(R.string.empty_label)
             }
             val subtitle = when {
@@ -652,10 +745,12 @@ private fun HomeEmptyState(state: HomeUiState) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DualCreateBar(
     onNewNote: () -> Unit,
     onNewChecklist: () -> Unit,
+    onOpenTemplates: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -675,12 +770,15 @@ private fun DualCreateBar(
                 color = GoldAccent,
                 modifier = Modifier
                     .clip(RoundedCornerShape(18.dp))
-                    .clickable(onClick = onNewNote)
+                    .combinedClickable(
+                        onClick = onNewNote,
+                        onLongClick = onOpenTemplates
+                    )
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
+                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.EditNote,
@@ -705,9 +803,9 @@ private fun DualCreateBar(
                     .clickable(onClick = onNewChecklist)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.CheckBox,
@@ -719,6 +817,33 @@ private fun DualCreateBar(
                         text = stringResource(R.string.new_checklist),
                         style = MaterialTheme.typography.labelLarge,
                         color = TextPrimary
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = EmeraldChip,
+                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(onClick = onOpenTemplates)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PostAdd,
+                        contentDescription = stringResource(R.string.templates_sheet_title),
+                        tint = GoldAccent,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.templates_button),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = GoldAccent
                     )
                 }
             }

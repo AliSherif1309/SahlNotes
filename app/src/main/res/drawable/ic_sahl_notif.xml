@@ -5,7 +5,7 @@
     android:viewportWidth="78"
     android:viewportHeight="78">
     <group android:translateX="-15" android:translateY="-14">
-        <!-- Sahl Signature 78x78 Seal Frame matching SahlAdhan -->
+        <!-- Sahl Signature 78x78 Seal Frame matching SahlAdhan / SahlTasks -->
         <path
             android:pathData="M37,19h34a18,18 0,0 1,18 18v34a18,18 0,0 1,-18 18h-34a18,18 0,0 1,-18 -18v-34a18,18 0,0 1,18 -18z"
             android:strokeWidth="3.5"
@@ -14,10 +14,14 @@
         <path
             android:pathData="M54,16.5a2.6,2.6 0,1 1,0 5.2a2.6,2.6 0,1 1,0 -5.2z"
             android:fillColor="#FFFFFF" />
-        <!-- Folded Note Card with 2 Clean Cutout Lines -->
+        <!-- Folded Note Page Silhouette with 2 Cutout Lines & Pen Separation -->
         <path
             android:fillColor="#FFFFFF"
             android:fillType="evenOdd"
-            android:pathData="M41,32L57,32L67,42L67,70A4,4 0,0 1,63 74L41,74A4,4 0,0 1,37 70L37,36A4,4 0,0 1,41 32Z M56,35V43H64Z M43,50h18v3.5H43Z M43,58.5h13v3.5H43Z" />
+            android:pathData="M39,31L56,31L67,42L67,46.5L54.5,59L51.5,70.5L63,67.5L67,63.5L67,71A4,4 0,0 1,63 75L39,75A4,4 0,0 1,35 71L35,35A4,4 0,0 1,39 31Z M55,34.5V42.5H63Z M40.5,48h16v3.8H40.5Z M40.5,56.5h11v3.8H40.5Z" />
+        <!-- Crisp Diagonal Pen Silhouette -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M55,68.5L57.5,61.5L71,48A3.2,3.2 0,0 1,75.5 52.5L62,66Z" />
     </group>
 </vector>

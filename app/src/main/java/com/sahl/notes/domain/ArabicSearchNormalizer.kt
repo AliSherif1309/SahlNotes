@@ -59,16 +59,18 @@ object ArabicSearchNormalizer {
         if (normalizedQuery.isEmpty()) return true
         val combined = buildString {
             append(note.note.title)
-            append(' ')
-            append(note.note.body)
-            for (item in note.checklistItems) {
+            if (!note.note.isLocked) {
                 append(' ')
-                append(item.text)
-            }
-            for (attachment in note.attachments) {
-                if (attachment.transcript.isNotBlank()) {
+                append(note.note.body)
+                for (item in note.checklistItems) {
                     append(' ')
-                    append(attachment.transcript)
+                    append(item.text)
+                }
+                for (attachment in note.attachments) {
+                    if (attachment.transcript.isNotBlank()) {
+                        append(' ')
+                        append(attachment.transcript)
+                    }
                 }
             }
             for (label in note.activeLabels) {
@@ -79,5 +81,12 @@ object ArabicSearchNormalizer {
         val normalizedCombined = normalize(combined)
         val tokens = normalizedQuery.split(' ').filter { it.isNotEmpty() }
         return tokens.all { token -> normalizedCombined.contains(token) }
+    }
+
+    fun matchesHashtag(note: NoteWithDetails, tag: String): Boolean {
+        val normalizedTag = normalize(tag.removePrefix("#"))
+        if (normalizedTag.isEmpty()) return true
+        val tags = RichNoteParser.extractUniqueHashtags(note)
+        return tags.any { normalize(it) == normalizedTag }
     }
 }

@@ -269,4 +269,81 @@
     <string name="settings_about_section">حول التطبيق</string>
     <string name="settings_about_subtitle">ملاحظات وقوائم مهام بلا إنترنت مصممة للسرعة والخصوصية ووضوح العربية والإنجليزية.</string>
     <string name="settings_repo_label">مستودع GitHub</string>
+
+    <!-- v0.4.0 Smart Filters -->
+    <string name="filter_checklists">القوائم</string>
+    <string name="filter_voice">الصوتية</string>
+    <string name="filter_images">الصور</string>
+    <string name="filter_reminders">التذكيرات</string>
+    <string name="filter_locked">المقفلة</string>
+    <string name="empty_checklists">لا توجد قوائم بعد</string>
+    <string name="empty_voice">لا توجد ملاحظات صوتية بعد</string>
+    <string name="empty_images">لا توجد ملاحظات تحتوي على صور</string>
+    <string name="empty_reminders">لا توجد ملاحظات بتذكيرات</string>
+    <string name="empty_locked">لا توجد ملاحظات مقفلة</string>
+    <string name="empty_hashtag">لا توجد ملاحظات بالوسم #%1$s</string>
+
+    <!-- v0.4.0 Biometric Vault (Locked Notes) -->
+    <string name="lock_note">قفل الملاحظة</string>
+    <string name="unlock_note">إلغاء قفل الملاحظة</string>
+    <string name="locked_note_title_fallback">ملاحظة مقفلة</string>
+    <string name="locked_note_hidden_preview">مقفلة · اضغط لفتح القفل</string>
+    <string name="locked_note_notif_preview">ملاحظة مقفلة — اضغط للفتح</string>
+    <string name="note_locked_toast">تم قفل الملاحظة</string>
+    <string name="note_unlocked_toast">تم إلغاء قفل الملاحظة</string>
+    <string name="vault_prompt_title">فتح الملاحظة المقفلة</string>
+    <string name="vault_prompt_subtitle">استخدم البصمة أو الوجه أو رمز قفل الجهاز للمتابعة</string>
+    <string name="vault_no_device_security">يرجى تفعيل قفل الشاشة أو البصمة في إعدادات الجهاز لقفل الملاحظات</string>
+    <string name="vault_auth_failed">تعذر التحقق من الهوية</string>
+
+    <!-- v0.4.0 Version History -->
+    <string name="version_history">سجل الإصدارات</string>
+    <string name="version_history_subtitle">حتى ١٠ نسخ محفوظة محلياً</string>
+    <string name="version_history_empty">لا توجد إصدارات سابقة بعد</string>
+    <string name="version_history_empty_hint">تُحفظ النسخ تلقائياً عند إجراء تعديلات جوهرية على الملاحظة.</string>
+    <string name="version_restore">استعادة</string>
+    <string name="version_restored_toast">تمت استعادة الإصدار السابق</string>
+    <string name="version_snapshot_checklist_count">%1$d عنصر</string>
+
+    <!-- v0.4.0 Smart Checklists & SahlTasks Handoff -->
+    <string name="checklist_progress_fmt">%1$d/%2$d</string>
+    <string name="send_to_sahl_tasks">إرسال إلى سهل للمهام</string>
+    <string name="sent_to_sahl_tasks_toast">تم النسخ وجاري فتح سهل للمهام</string>
+
+    <!-- v0.4.0 Rich Writing (Markdown, Hashtags, Wiki Links) -->
+    <string name="preview_markdown">معاينة</string>
+    <string name="edit_markdown">تحرير</string>
+    <string name="detected_hashtags">الوسوم</string>
+    <string name="detected_wiki_links">الملاحظات المرتبطة</string>
+    <string name="wiki_link_not_found_create">إنشاء \"%1$s\"</string>
+    <string name="wiki_link_created_toast">تم إنشاء الملاحظة المرتبطة</string>
+
+    <!-- v0.4.0 Offline Image OCR -->
+    <string name="ocr_extract_text">استخراج النص</string>
+    <string name="ocr_extracting">جاري استخراج النص…</string>
+    <string name="ocr_extracted_toast">تمت إضافة النص المستخرج إلى الملاحظة</string>
+    <string name="ocr_no_text_found">لم يُعثر على نص مقروء في هذه الصورة</string>
+    <string name="ocr_failed_toast">تعذر استخراج النص من الصورة</string>
+
+    <!-- v0.4.0 Native PDF Export & Quick Settings Tile -->
+    <string name="export_pdf">تصدير PDF</string>
+    <string name="export_pdf_failed">تعذر تصدير ملف PDF</string>
+    <string name="quick_tile_label">ملاحظة جديدة</string>
+
+    <!-- v0.4.0 Starter Templates -->
+    <string name="templates_button">قالب</string>
+    <string name="templates_sheet_title">قوالب سريعة</string>
+    <string name="templates_sheet_subtitle">ابدأ بسرعة باستخدام قالب جاهز</string>
+    <string name="template_meeting_title">ملاحظات اجتماع</string>
+    <string name="template_meeting_subtitle">جدول الأعمال والقرارات والمهام</string>
+    <string name="template_meeting_body">## جدول الأعمال\n- \n\n## أهم القرارات\n- \n\n## المهام المطلوبة\n- [ ] \n\n#اجتماع</string>
+    <string name="template_travel_title">قائمة تجهيز السفر</string>
+    <string name="template_travel_subtitle">مستلزمات السفر القابلة لإعادة الاستخدام</string>
+    <string name="template_travel_items">جواز السفر والبطاقة الشخصية\nشاحن الهاتف والبطارية المتنقلة\nمحول كهرباء للسفر\nالملابس والسترة\nسجادة صلاة\nالأدوية والإسعافات الأولية\nمستلزمات العناية الشخصية\nالتذاكر وحجز الفندق</string>
+    <string name="template_adhkar_title">الأذكار والامتنان اليومي</string>
+    <string name="template_adhkar_subtitle">قائمة يومية للأذكار والامتنان</string>
+    <string name="template_adhkar_items">أذكار الصباح\nالورد اليومي من القرآن الكريم\nالحمد لله على ٣ نعم اليوم\nأذكار المساء\nالدعاء للأهل والأحبة\nأذكار النوم</string>
+    <string name="template_worklog_title">سجل المعدات والعمل</string>
+    <string name="template_worklog_subtitle">الموقع والفحص والحالة والمتابعة</string>
+    <string name="template_worklog_body">**الجهاز / المعدة:** \n**الموقع / القسم:** \n**الحالة:** سليم / يحتاج صيانة\n\n## الملاحظات والفحص\n- \n\n## المتابعة\n- \n\n#عمل</string>
 </resources>

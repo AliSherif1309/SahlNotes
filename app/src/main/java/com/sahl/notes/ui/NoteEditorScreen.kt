@@ -61,19 +61,28 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RestoreFromTrash
+import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -106,6 +115,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
@@ -122,20 +133,29 @@ import com.sahl.notes.data.NoteColor
 import com.sahl.notes.data.NoteType
 import com.sahl.notes.data.NoteWithDetails
 import com.sahl.notes.data.ReminderRepeat
+import com.sahl.notes.data.SahlTasksHandoff
 import com.sahl.notes.domain.ChecklistOrdering
 import com.sahl.notes.domain.LinkExtractor
+import com.sahl.notes.domain.RichNoteParser
+import com.sahl.notes.export.NotePdfExporter
+import com.sahl.notes.media.ImageOcrHelper
 import com.sahl.notes.media.MediaStorage
+import com.sahl.notes.media.OcrResult
 import com.sahl.notes.media.VoicePlayerController
 import com.sahl.notes.media.VoiceRecorderHelper
+import com.sahl.notes.security.BiometricVault
 import com.sahl.notes.ui.components.ActiveReminderChipRow
+import com.sahl.notes.ui.components.ChecklistSmartHeader
 import com.sahl.notes.ui.components.ColorPickerSheet
 import com.sahl.notes.ui.components.FullScreenImageViewer
 import com.sahl.notes.ui.components.ImageAttachSourceSheet
 import com.sahl.notes.ui.components.ImageThumbnailStrip
 import com.sahl.notes.ui.components.LabelsPickerSheet
 import com.sahl.notes.ui.components.LiveRecordingBar
+import com.sahl.notes.ui.components.MarkdownPreviewView
 import com.sahl.notes.ui.components.ReminderPickerSheet
 import com.sahl.notes.ui.components.SahlConfirmDialog
+import com.sahl.notes.ui.components.VersionHistorySheet
 import com.sahl.notes.ui.components.VoiceAttachmentsColumn
 import com.sahl.notes.ui.components.copyNoteToClipboard
 import com.sahl.notes.ui.components.formatNoteForSharing
@@ -163,17 +183,57 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.UUID
 
-private class LinkHighlightVisualTransformation(
-    private val linkColor: Color
+private class RichEditorVisualTransformation(
+    private val linkColor: Color,
+    private val hashtagColor: Color,
+    private val wikiColor: Color,
+    private val codeBg: Color
 ) : VisualTransformation {
+    private val codeRegex = Regex("""`[^`\r\n]+`""")
+
     override fun filter(text: AnnotatedString): TransformedText {
         val raw = text.text
         val links = LinkExtractor.extract(raw)
-        if (links.isEmpty()) {
+        val tags = RichNoteParser.extractHashtags(raw)
+        val wikis = RichNoteParser.extractWikiLinks(raw)
+        val codes = codeRegex.findAll(raw).toList()
+        if (links.isEmpty() && tags.isEmpty() && wikis.isEmpty() && codes.isEmpty()) {
             return TransformedText(text, OffsetMapping.Identity)
         }
         val styled = buildAnnotatedString {
             append(raw)
+            codes.forEach { m ->
+                addStyle(
+                    style = SpanStyle(
+                        fontFamily = FontFamily.Monospace,
+                        color = linkColor,
+                        background = codeBg
+                    ),
+                    start = m.range.first.coerceIn(0, raw.length),
+                    end = (m.range.last + 1).coerceIn(0, raw.length)
+                )
+            }
+            tags.forEach { tag ->
+                addStyle(
+                    style = SpanStyle(
+                        color = hashtagColor,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    start = tag.start.coerceIn(0, raw.length),
+                    end = tag.end.coerceIn(0, raw.length)
+                )
+            }
+            wikis.forEach { wiki ->
+                addStyle(
+                    style = SpanStyle(
+                        color = wikiColor,
+                        fontWeight = FontWeight.SemiBold,
+                        textDecoration = TextDecoration.Underline
+                    ),
+                    start = wiki.start.coerceIn(0, raw.length),
+                    end = wiki.end.coerceIn(0, raw.length)
+                )
+            }
             links.forEach { link ->
                 addStyle(
                     style = SpanStyle(
@@ -197,10 +257,14 @@ fun NoteEditorScreen(
     autoStartVoice: Boolean = false,
     viewModel: NotesViewModel,
     allLabels: List<LabelEntity>,
+    onSelectHashtag: (String) -> Unit,
+    onOpenLinkedNote: (NoteWithDetails) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val observedNote by viewModel.observeNote(noteId).collectAsState(initial = null)
+    val revisions by viewModel.observeRevisions(noteId).collectAsState(initial = emptyList())
+    val sahlTasksInstalled = remember(context) { SahlTasksHandoff.isInstalled(context) }
 
     var initialized by remember(noteId) { mutableStateOf(false) }
     var title by remember(noteId) { mutableStateOf("") }
@@ -210,6 +274,8 @@ fun NoteEditorScreen(
     var isPinned by remember(noteId) { mutableStateOf(false) }
     var isArchived by remember(noteId) { mutableStateOf(false) }
     var isTrashed by remember(noteId) { mutableStateOf(false) }
+    var isLocked by remember(noteId) { mutableStateOf(false) }
+    var isPreviewMode by remember(noteId) { mutableStateOf(false) }
     var updatedAtMs by remember(noteId) { mutableStateOf(System.currentTimeMillis()) }
     var checklistItems by remember(noteId) { mutableStateOf<List<ChecklistItemEntity>>(emptyList()) }
     var newChecklistText by remember(noteId) { mutableStateOf("") }
@@ -223,12 +289,14 @@ fun NoteEditorScreen(
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var transcribingAttachmentId by remember { mutableStateOf<String?>(null) }
+    var extractingAttachmentId by remember(noteId) { mutableStateOf<String?>(null) }
     var pendingNotifAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     var showColorSheet by remember { mutableStateOf(false) }
     var showLabelsSheet by remember { mutableStateOf(false) }
     var showReminderSheet by remember { mutableStateOf(false) }
     var showImageSourceSheet by remember { mutableStateOf(false) }
+    var showVersionHistorySheet by remember { mutableStateOf(false) }
     var viewingImage by remember { mutableStateOf<NoteAttachmentEntity?>(null) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showDeleteForeverConfirm by remember { mutableStateOf(false) }
@@ -363,16 +431,18 @@ fun NoteEditorScreen(
             isPinned = loaded.note.isPinned
             isArchived = loaded.note.isArchived
             isTrashed = loaded.note.isTrashed
+            isLocked = loaded.note.isLocked
             updatedAtMs = loaded.note.updatedAtMs
             checklistItems = loaded.orderedChecklistItems
             initialized = true
         }
     }
 
-    LaunchedEffect(observedNote?.note?.isTrashed, observedNote?.note?.updatedAtMs) {
+    LaunchedEffect(observedNote?.note?.isTrashed, observedNote?.note?.updatedAtMs, observedNote?.note?.isLocked) {
         val loaded = observedNote ?: return@LaunchedEffect
         if (initialized) {
             isTrashed = loaded.note.isTrashed
+            isLocked = loaded.note.isLocked
             updatedAtMs = loaded.note.updatedAtMs
         }
     }
@@ -427,7 +497,7 @@ fun NoteEditorScreen(
         label = "editor_toolbar"
     )
 
-    val currentSnapshot = remember(observedNote, title, body, noteType, noteColor, isPinned, isArchived, checklistItems) {
+    val currentSnapshot = remember(observedNote, title, body, noteType, noteColor, isPinned, isArchived, isLocked, checklistItems) {
         val base = observedNote
         val note = (base?.note ?: com.sahl.notes.data.NoteEntity(id = noteId)).copy(
             title = title,
@@ -437,20 +507,142 @@ fun NoteEditorScreen(
             isPinned = isPinned,
             isArchived = isArchived,
             isTrashed = isTrashed,
+            isLocked = isLocked,
             updatedAtMs = updatedAtMs
         )
         NoteWithDetails(
             note = note,
             checklistItems = checklistItems,
-            labels = base?.labels.orEmpty()
+            labels = base?.labels.orEmpty(),
+            attachments = base?.attachments.orEmpty()
         )
     }
 
-    val linkVisualTransformation = remember { LinkHighlightVisualTransformation(MintConfirm) }
+    val linkVisualTransformation = remember {
+        RichEditorVisualTransformation(
+            linkColor = MintConfirm,
+            hashtagColor = GoldAccent,
+            wikiColor = MintConfirm,
+            codeBg = EmeraldSurfaceElevated
+        )
+    }
     val detectedLinks = remember(body, noteType) {
         if (noteType == NoteType.TEXT) LinkExtractor.extract(body) else emptyList()
     }
+    val detectedHashtags = remember(title, body, checklistItems, noteType) {
+        val combined = buildString {
+            append(title)
+            append('\n')
+            append(body)
+            if (noteType == NoteType.CHECKLIST) {
+                checklistItems.forEach { append('\n').append(it.text) }
+            }
+        }
+        RichNoteParser.extractUniqueHashtags(combined)
+    }
+    val detectedWikiLinks = remember(body, noteType) {
+        if (noteType == NoteType.TEXT) {
+            RichNoteParser.extractWikiLinks(body).distinctBy { it.targetTitle.lowercase() }
+        } else {
+            emptyList()
+        }
+    }
     val groupedChecklist = remember(checklistItems) { ChecklistOrdering.group(checklistItems) }
+    val checklistProgress = remember(checklistItems) { ChecklistOrdering.progress(checklistItems) }
+
+    fun handleWikiLinkTap(targetTitle: String) {
+        flushSave()
+        scope.launch {
+            val found = viewModel.findLinkedNote(targetTitle, excludeNoteId = noteId)
+            if (found != null) {
+                onOpenLinkedNote(found)
+            } else {
+                viewModel.createAndOpenTitledNote(targetTitle)
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.wiki_link_created_toast),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    fun runImageOcr(attachment: NoteAttachmentEntity) {
+        if (isTrashed || extractingAttachmentId != null) return
+        extractingAttachmentId = attachment.id
+        scope.launch {
+            val file = MediaStorage.resolveFile(context, attachment.localPath)
+            val result = ImageOcrHelper.extractText(context, file)
+            extractingAttachmentId = null
+            when (result) {
+                is OcrResult.Success -> {
+                    if (noteType == NoteType.CHECKLIST) {
+                        val lines = result.text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                        val appended = lines.mapIndexed { idx, line ->
+                            ChecklistItemEntity(
+                                id = UUID.randomUUID().toString(),
+                                noteId = noteId,
+                                text = line,
+                                isChecked = false,
+                                position = checklistItems.size + idx,
+                                updatedAtMs = System.currentTimeMillis()
+                            )
+                        }
+                        if (appended.isNotEmpty()) {
+                            checklistItems = ChecklistOrdering.reindexGrouped(checklistItems + appended)
+                            dirty = true
+                        }
+                    } else {
+                        body = if (body.isBlank()) result.text else "$body\n\n${result.text}"
+                        dirty = true
+                    }
+                    viewingImage = null
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.ocr_extracted_toast),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                OcrResult.Empty -> {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.ocr_no_text_found),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                is OcrResult.Error -> {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.ocr_failed_toast),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+    }
+
+    fun toggleNoteLockInEditor() {
+        val nextLocked = !isLocked
+        if (nextLocked && !BiometricVault.isDeviceSecurityAvailable(context)) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.vault_no_device_security),
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        flushSave()
+        isLocked = nextLocked
+        if (nextLocked) {
+            viewModel.markNoteUnlocked(noteId)
+        }
+        viewModel.setLocked(noteId, nextLocked)
+        Toast.makeText(
+            context,
+            context.getString(if (nextLocked) R.string.note_locked_toast else R.string.note_unlocked_toast),
+            Toast.LENGTH_SHORT
+        ).show()
+    }
 
     fun addChecklistItem(rawText: String) {
         val text = rawText.trim()
@@ -494,6 +686,28 @@ fun NoteEditorScreen(
             if (!isTrashed) {
                 val reminderActive = observedNote?.note?.reminderAtMs != null
                 val shadePinned = observedNote?.note?.isPinnedToShade == true
+
+                if (noteType == NoteType.TEXT) {
+                    IconButton(onClick = { isPreviewMode = !isPreviewMode }) {
+                        Icon(
+                            imageVector = if (isPreviewMode) Icons.Rounded.Edit else Icons.Rounded.Visibility,
+                            contentDescription = stringResource(
+                                if (isPreviewMode) R.string.edit_markdown else R.string.preview_markdown
+                            ),
+                            tint = if (isPreviewMode) GoldAccent else TextSecondary
+                        )
+                    }
+                }
+
+                IconButton(onClick = ::toggleNoteLockInEditor) {
+                    Icon(
+                        imageVector = if (isLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                        contentDescription = stringResource(
+                            if (isLocked) R.string.unlock_note else R.string.lock_note
+                        ),
+                        tint = if (isLocked) GoldAccent else TextSecondary
+                    )
+                }
 
                 IconButton(
                     onClick = {
@@ -554,30 +768,6 @@ fun NoteEditorScreen(
                 }
             }
 
-            IconButton(
-                onClick = {
-                    copyNoteToClipboard(context, formatNoteForSharing(currentSnapshot))
-                }
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.ContentCopy,
-                    contentDescription = stringResource(R.string.copy),
-                    tint = TextSecondary
-                )
-            }
-
-            IconButton(
-                onClick = {
-                    shareNoteText(context, title, formatNoteForSharing(currentSnapshot))
-                }
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Share,
-                    contentDescription = stringResource(R.string.share),
-                    tint = TextSecondary
-                )
-            }
-
             if (!isTrashed) {
                 Box {
                     IconButton(onClick = { showMoreMenu = true }) {
@@ -592,6 +782,95 @@ fun NoteEditorScreen(
                         onDismissRequest = { showMoreMenu = false },
                         modifier = Modifier.background(EmeraldSurfaceElevated)
                     ) {
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(Icons.Rounded.History, contentDescription = null, tint = GoldAccent)
+                            },
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.version_history),
+                                    color = TextPrimary
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                flushSave()
+                                showVersionHistorySheet = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = GoldAccent)
+                            },
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.export_pdf),
+                                    color = TextPrimary
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                flushSave()
+                                scope.launch {
+                                    val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        NotePdfExporter.sharePdf(context, currentSnapshot.copy(note = currentSnapshot.note.copy(isLocked = false)))
+                                    }
+                                    if (!ok) {
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.export_pdf_failed),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            }
+                        )
+                        if (sahlTasksInstalled) {
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Send, contentDescription = null, tint = MintConfirm)
+                                },
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.send_to_sahl_tasks),
+                                        color = MintConfirm
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    flushSave()
+                                    SahlTasksHandoff.sendToSahlTasks(
+                                        context,
+                                        currentSnapshot.copy(note = currentSnapshot.note.copy(isLocked = false))
+                                    )
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = TextSecondary)
+                            },
+                            text = {
+                                Text(text = stringResource(R.string.copy), color = TextPrimary)
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                copyNoteToClipboard(context, formatNoteForSharing(currentSnapshot))
+                            }
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Share, contentDescription = null, tint = TextSecondary)
+                            },
+                            text = {
+                                Text(text = stringResource(R.string.share), color = TextPrimary)
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                shareNoteText(context, title, formatNoteForSharing(currentSnapshot))
+                            }
+                        )
+                        HorizontalDivider(color = EmeraldBorder.copy(alpha = 0.5f))
                         if (noteType == NoteType.TEXT) {
                             DropdownMenuItem(
                                 text = {
@@ -602,6 +881,7 @@ fun NoteEditorScreen(
                                 },
                                 onClick = {
                                     showMoreMenu = false
+                                    isPreviewMode = false
                                     checklistItems = ChecklistOrdering.bodyToChecklistItems(noteId, body)
                                     body = ""
                                     noteType = NoteType.CHECKLIST
@@ -629,7 +909,7 @@ fun NoteEditorScreen(
                                     text = {
                                         Text(
                                             text = stringResource(R.string.checklist_uncheck_all),
-                                            color = TextPrimary
+                                            color = GoldAccent
                                         )
                                     },
                                     onClick = {
@@ -743,12 +1023,14 @@ fun NoteEditorScreen(
                 )
             }
 
-            // Attached WebP Images Strip
+            // Attached WebP Images Strip with 1-tap Offline ML Kit OCR
             ImageThumbnailStrip(
                 images = observedNote?.imageAttachments.orEmpty(),
                 noteColor = noteColor,
                 readOnly = isTrashed,
+                extractingAttachmentId = extractingAttachmentId,
                 onOpenImage = { viewingImage = it },
+                onExtractText = { runImageOcr(it) },
                 onDeleteImage = { viewModel.deleteAttachment(it.id) }
             )
 
@@ -827,38 +1109,129 @@ fun NoteEditorScreen(
             }
 
             if (noteType == NoteType.TEXT) {
-                // Plain Text Body with URL visual highlight
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp)
-                ) {
-                    if (body.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.body_placeholder),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = TextMuted
-                        )
-                    }
-                    BasicTextField(
-                        value = body,
-                        onValueChange = {
-                            if (!isTrashed) {
-                                body = it
-                                dirty = true
-                            }
-                        },
-                        readOnly = isTrashed,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(
-                            color = TextPrimary.copy(alpha = 0.94f),
-                            textDirection = TextDirection.Content
-                        ),
-                        visualTransformation = linkVisualTransformation,
-                        cursorBrush = SolidColor(GoldAccent),
+                if (isPreviewMode) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = EmeraldBackground.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, noteColor.borderColor()),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 260.dp)
-                    )
+                            .defaultMinSize(minHeight = 240.dp)
+                    ) {
+                        MarkdownPreviewView(
+                            body = body,
+                            onOpenUrl = { url -> openExternalUrl(context, url) },
+                            onClickHashtag = { tag ->
+                                flushSave()
+                                onSelectHashtag(tag)
+                            },
+                            onClickWikiLink = { target -> handleWikiLinkTap(target) },
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                } else {
+                    // Instant distraction-free text editor with live URL / #hashtag / [[wiki]] highlight
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                    ) {
+                        if (body.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.body_placeholder),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = TextMuted
+                            )
+                        }
+                        BasicTextField(
+                            value = body,
+                            onValueChange = {
+                                if (!isTrashed) {
+                                    body = it
+                                    dirty = true
+                                }
+                            },
+                            readOnly = isTrashed,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                color = TextPrimary.copy(alpha = 0.94f),
+                                textDirection = TextDirection.Content
+                            ),
+                            visualTransformation = linkVisualTransformation,
+                            cursorBrush = SolidColor(GoldAccent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 260.dp)
+                        )
+                    }
+                }
+
+                // Clickable [[Note Links]] strip
+                if (detectedWikiLinks.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = EmeraldBackground.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, noteColor.borderColor()),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Description,
+                                    contentDescription = null,
+                                    tint = MintConfirm,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.detected_wiki_links),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MintConfirm
+                                )
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                detectedWikiLinks.forEach { wiki ->
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = EmeraldSurface.copy(alpha = 0.85f),
+                                        border = BorderStroke(1.dp, MintConfirm.copy(alpha = 0.5f)),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { handleWikiLinkTap(wiki.targetTitle) }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Text(
+                                                text = wiki.targetTitle,
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    textDirection = TextDirection.Content
+                                                ),
+                                                color = MintConfirm,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                                contentDescription = null,
+                                                tint = MintConfirm,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // Clickable Links Strip when URLs exist in text note
@@ -922,6 +1295,24 @@ fun NoteEditorScreen(
                     }
                 }
             } else {
+                // Smart Reusable Checklist Header: Slim Gold Progress Bar + 1-tap Uncheck All + Send to SahlTasks
+                ChecklistSmartHeader(
+                    progress = checklistProgress,
+                    readOnly = isTrashed,
+                    showSendToSahlTasks = !isTrashed && sahlTasksInstalled,
+                    onUncheckAll = {
+                        checklistItems = ChecklistOrdering.uncheckAll(checklistItems)
+                        dirty = true
+                    },
+                    onSendToSahlTasks = {
+                        flushSave()
+                        SahlTasksHandoff.sendToSahlTasks(
+                            context,
+                            currentSnapshot.copy(note = currentSnapshot.note.copy(isLocked = false))
+                        )
+                    }
+                )
+
                 // Checklist Editor: Active items
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     groupedChecklist.active.forEachIndexed { index, item ->
@@ -1089,6 +1480,48 @@ fun NoteEditorScreen(
                 }
             }
 
+            // Detected #Hashtags clickable filter strip
+            if (detectedHashtags.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    detectedHashtags.forEach { tag ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = EmeraldBackground.copy(alpha = 0.6f),
+                            border = BorderStroke(1.dp, MintConfirm.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    flushSave()
+                                    onSelectHashtag(tag)
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tag,
+                                    contentDescription = null,
+                                    tint = MintConfirm,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = tag,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        textDirection = TextDirection.Content
+                                    ),
+                                    color = MintConfirm
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Assigned Labels Strip
             val activeLabels = observedNote?.activeLabels.orEmpty()
             if (activeLabels.isNotEmpty()) {
@@ -1129,7 +1562,7 @@ fun NoteEditorScreen(
                 }
             }
 
-            // Last Edited + Auto-save status footer
+            // Last Edited + Version History trigger + Auto-save status footer
             val formattedTime = remember(updatedAtMs) {
                 DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(updatedAtMs))
             }
@@ -1140,11 +1573,36 @@ fun NoteEditorScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = stringResource(R.string.edited_fmt, formattedTime),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextMuted
-                )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = !isTrashed) {
+                            flushSave()
+                            showVersionHistorySheet = true
+                        }
+                        .padding(vertical = 4.dp, horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.History,
+                        contentDescription = stringResource(R.string.version_history),
+                        tint = if (revisions.isNotEmpty()) GoldAccent else TextMuted,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.edited_fmt, formattedTime),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted
+                    )
+                    if (revisions.isNotEmpty()) {
+                        Text(
+                            text = "(${revisions.size})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GoldAccent
+                        )
+                    }
+                }
                 if (!isTrashed) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1370,8 +1828,39 @@ fun NoteEditorScreen(
         FullScreenImageViewer(
             attachment = img,
             canDelete = !isTrashed,
+            isExtracting = extractingAttachmentId == img.id,
+            onExtractText = if (!isTrashed) {
+                { runImageOcr(img) }
+            } else {
+                null
+            },
             onDelete = { viewModel.deleteAttachment(img.id) },
             onDismiss = { viewingImage = null }
+        )
+    }
+
+    if (showVersionHistorySheet) {
+        VersionHistorySheet(
+            revisions = revisions,
+            onRestore = { rev ->
+                scope.launch {
+                    val restored = viewModel.restoreRevision(noteId, rev.id)
+                    if (restored != null) {
+                        title = restored.note.title
+                        body = restored.note.body
+                        noteType = restored.note.type
+                        checklistItems = restored.orderedChecklistItems
+                        updatedAtMs = restored.note.updatedAtMs
+                        dirty = false
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.version_restored_toast),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            },
+            onDismiss = { showVersionHistorySheet = false }
         )
     }
 

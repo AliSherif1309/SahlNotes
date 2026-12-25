@@ -65,4 +65,25 @@ class ChecklistOrderingTest {
         assertEquals(listOf("a", "c", "d"), trimmed.map { it.id })
         assertEquals(listOf(0, 1, 2), trimmed.map { it.position })
     }
+
+    @Test
+    fun calculatesChecklistProgressIgnoringBlankItemsAndResetsOnUncheckAll() {
+        val withBlank = sampleItems() + ChecklistItemEntity(
+            id = "blank",
+            noteId = "n1",
+            text = "   ",
+            isChecked = true,
+            position = 4
+        )
+        val prog = ChecklistOrdering.progress(withBlank)
+        assertEquals(1, prog.completed)
+        assertEquals(4, prog.total)
+        assertEquals(0.25f, prog.fraction, 0.0001f)
+
+        val reset = ChecklistOrdering.uncheckAll(withBlank, nowMs = 9999L)
+        val afterReset = ChecklistOrdering.progress(reset)
+        assertEquals(0, afterReset.completed)
+        assertEquals(4, afterReset.total)
+        assertEquals(0f, afterReset.fraction, 0.0001f)
+    }
 }

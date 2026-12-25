@@ -46,9 +46,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import android.content.Context
+import android.content.ContextWrapper
+import android.widget.Toast
+import androidx.fragment.app.FragmentActivity
 import com.sahl.notes.BuildConfig
 import com.sahl.notes.R
 import com.sahl.notes.data.AppLanguage
+import com.sahl.notes.data.NoteWithDetails
+import com.sahl.notes.data.SahlTasksHandoff
+import com.sahl.notes.export.NotePdfExporter
+import com.sahl.notes.security.BiometricVault
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.sahl.notes.ui.theme.EmeraldBackground
 import com.sahl.notes.ui.theme.EmeraldBorder
 import com.sahl.notes.ui.theme.EmeraldChip
@@ -79,6 +89,69 @@ fun SahlNotesRoot(
     val stickyQuickAdd by viewModel.stickyQuickAddEnabled.collectAsState()
     val cloudSyncStatus by viewModel.cloudSyncStatus.collectAsState()
     val updaterState by viewModel.updaterState.collectAsState()
+
+    fun Context.findFragmentActivity(): FragmentActivity? {
+        var cur: Context? = this
+        while (cur is ContextWrapper) {
+            if (cur is FragmentActivity) return cur
+            cur = cur.baseContext
+        }
+        return null
+    }
+
+    fun openNoteRespectingLock(entry: NoteWithDetails) {
+        if (entry.note.isLocked && !viewModel.isNoteUnlocked(entry.note.id)) {
+            val activity = context.findFragmentActivity()
+            if (activity == null) {
+                Toast.makeText(context, context.getString(R.string.vault_auth_failed), Toast.LENGTH_SHORT).show()
+                return
+            }
+            BiometricVault.authenticate(
+                activity = activity,
+                onSuccess = {
+                    viewModel.markNoteUnlocked(entry.note.id)
+                    viewModel.openNote(entry.note.id)
+                },
+                onError = { err ->
+                    if (!err.isNullOrBlank()) {
+                        Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            )
+        } else {
+            viewModel.openNote(entry.note.id)
+        }
+    }
+
+    fun toggleLockFromHome(entry: NoteWithDetails) {
+        if (!entry.note.isLocked) {
+            if (!BiometricVault.isDeviceSecurityAvailable(context)) {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.vault_no_device_security),
+                    Toast.LENGTH_LONG
+                ).show()
+                return
+            }
+            viewModel.setLocked(entry.note.id, true)
+            Toast.makeText(context, context.getString(R.string.note_locked_toast), Toast.LENGTH_SHORT).show()
+        } else {
+            val activity = context.findFragmentActivity()
+            if (activity == null) return
+            BiometricVault.authenticate(
+                activity = activity,
+                onSuccess = {
+                    viewModel.setLocked(entry.note.id, false)
+                    Toast.makeText(context, context.getString(R.string.note_unlocked_toast), Toast.LENGTH_SHORT).show()
+                },
+                onError = { err ->
+                    if (!err.isNullOrBlank()) {
+                        Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            )
+        }
+    }
 
     // Exact 5-second Undo Snackbar handler
     LaunchedEffect(Unit) {
@@ -270,16 +343,38 @@ fun SahlNotesRoot(
                         onSearchChange = viewModel::updateSearchQuery,
                         onToggleGridView = viewModel::toggleGridView,
                         onSelectFilter = viewModel::selectFilter,
-                        onOpenNote = viewModel::openNote,
+                        onSelectHashtag = viewModel::selectHashtagFilter,
+                        onOpenNote = ::openNoteRespectingLock,
                         onCreateNote = viewModel::createAndOpenNote,
+                        onCreateFromTemplate = { templateId ->
+                            viewModel.createFromTemplate(context, templateId)
+                        },
                         onTogglePin = viewModel::togglePin,
                         onTogglePinToShade = viewModel::setPinnedToShade,
+                        onToggleLock = ::toggleLockFromHome,
                         onSetColor = viewModel::setColor,
                         onToggleNoteLabel = viewModel::toggleNoteLabel,
                         onCreateLabelForNote = { noteId, name ->
                             viewModel.createLabel(name, attachToNoteId = noteId)
                         },
                         onToggleArchive = { entry -> viewModel.toggleArchive(entry.note) },
+                        onExportPdf = { entry ->
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) {
+                                    NotePdfExporter.sharePdf(context, entry)
+                                }
+                                if (!ok) {
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.export_pdf_failed),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        },
+                        onSendToSahlTasks = { entry ->
+                            SahlTasksHandoff.sendToSahlTasks(context, entry)
+                        },
                         onMoveToTrash = { noteId -> viewModel.moveToTrash(noteId) },
                         onRestoreNote = { noteId -> viewModel.restoreFromTrash(noteId) },
                         onDeleteForever = { noteId -> viewModel.deleteForever(noteId) },
@@ -294,6 +389,8 @@ fun SahlNotesRoot(
                         autoStartVoice = current.autoStartVoice,
                         viewModel = viewModel,
                         allLabels = labels,
+                        onSelectHashtag = viewModel::selectHashtagFilter,
+                        onOpenLinkedNote = ::openNoteRespectingLock,
                         onBack = {}
                     )
                 }

@@ -5,19 +5,19 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Sahl Dark Emerald Gradient (#145C4B to #091E18) -->
+    <!-- Deep Emerald Radial Gradient matching SahlAdhan / SahlTasks -->
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="radial"
                 android:centerX="54"
-                android:centerY="36"
-                android:gradientRadius="78"
-                android:startColor="#145C4B"
-                android:endColor="#091E18" />
+                android:centerY="38"
+                android:gradientRadius="76"
+                android:startColor="#116B54"
+                android:endColor="#07382C" />
         </aapt:attr>
     </path>
-    <!-- Subtle 8-point geometric star watermark matching Sahl Union icons -->
+    <!-- Subtle 8-point Islamic geometric star watermark -->
     <path
         android:pathData="M24,20h60a4,4 0,0 1,4 4v60a4,4 0,0 1,-4 4h-60a4,4 0,0 1,-4 -4v-60a4,4 0,0 1,4 -4z"
         android:strokeWidth="1.2"

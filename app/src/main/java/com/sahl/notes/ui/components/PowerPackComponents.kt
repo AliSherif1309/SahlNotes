@@ -1,0 +1,797 @@
+package com.sahl.notes.ui.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.ClickableText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Assignment
+import androidx.compose.material.icons.automirrored.rounded.ListAlt
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Luggage
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.sahl.notes.R
+import com.sahl.notes.data.NoteRevisionEntity
+import com.sahl.notes.data.NoteType
+import com.sahl.notes.domain.ChecklistProgress
+import com.sahl.notes.domain.InlineSpan
+import com.sahl.notes.domain.MarkdownBlock
+import com.sahl.notes.domain.NoteRevisionHelper
+import com.sahl.notes.domain.NoteTemplates
+import com.sahl.notes.domain.RichNoteParser
+import com.sahl.notes.domain.TemplateId
+import com.sahl.notes.ui.theme.EmeraldBackground
+import com.sahl.notes.ui.theme.EmeraldBorder
+import com.sahl.notes.ui.theme.EmeraldChip
+import com.sahl.notes.ui.theme.EmeraldSurface
+import com.sahl.notes.ui.theme.EmeraldSurfaceElevated
+import com.sahl.notes.ui.theme.GoldAccent
+import com.sahl.notes.ui.theme.GoldAccentDim
+import com.sahl.notes.ui.theme.MintConfirm
+import com.sahl.notes.ui.theme.TextMuted
+import com.sahl.notes.ui.theme.TextPrimary
+import com.sahl.notes.ui.theme.TextSecondary
+import com.sahl.notes.ui.theme.borderColor
+import com.sahl.notes.ui.theme.surfaceColor
+import java.text.DateFormat
+import java.util.Date
+
+/**
+ * Slim Sahl Gold checklist progress bar (`X/Y`) used on Home cards and inside the Editor.
+ */
+@Composable
+fun ChecklistProgressBar(
+    progress: ChecklistProgress,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    if (progress.total <= 0) return
+    val isAllDone = progress.completed >= progress.total
+    val barColor = if (isAllDone) MintConfirm else GoldAccent
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        LinearProgressIndicator(
+            progress = { progress.fraction },
+            color = barColor,
+            trackColor = EmeraldBackground.copy(alpha = 0.65f),
+            strokeCap = StrokeCap.Round,
+            modifier = Modifier
+                .weight(1f)
+                .height(if (compact) 4.dp else 5.dp)
+                .clip(RoundedCornerShape(99.dp))
+        )
+        Text(
+            text = stringResource(R.string.checklist_progress_fmt, progress.completed, progress.total),
+            style = MaterialTheme.typography.labelSmall,
+            color = barColor
+        )
+    }
+}
+
+/**
+ * Editor checklist header with slim Gold progress bar, 1-tap Uncheck All for reusable checklists,
+ * and optional Send to SahlTasks button when com.sahl.tasks is installed.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ChecklistSmartHeader(
+    progress: ChecklistProgress,
+    readOnly: Boolean,
+    showSendToSahlTasks: Boolean,
+    onUncheckAll: () -> Unit,
+    onSendToSahlTasks: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (progress.total <= 0 && !showSendToSahlTasks) return
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (progress.total > 0) {
+            ChecklistProgressBar(progress = progress, compact = false)
+        }
+        val showUncheck = !readOnly && progress.completed > 0
+        if (showUncheck || showSendToSahlTasks) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (showUncheck) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = EmeraldBackground.copy(alpha = 0.65f),
+                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onUncheckAll)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.RestartAlt,
+                                contentDescription = null,
+                                tint = GoldAccent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.checklist_uncheck_all),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = GoldAccent
+                            )
+                        }
+                    }
+                }
+                if (showSendToSahlTasks) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = EmeraldBackground.copy(alpha = 0.65f),
+                        border = BorderStroke(1.dp, MintConfirm.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onSendToSahlTasks)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Send,
+                                contentDescription = null,
+                                tint = MintConfirm,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.send_to_sahl_tasks),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MintConfirm
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Starter Templates bottom sheet (Meeting Notes, Travel Packing, Daily Gratitude & Adhkar, Work Log).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TemplatesPickerSheet(
+    onSelectTemplate: (TemplateId) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = EmeraldSurface,
+        contentColor = TextPrimary
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.templates_sheet_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = GoldAccent
+                    )
+                    Text(
+                        text = stringResource(R.string.templates_sheet_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.close),
+                        tint = TextSecondary
+                    )
+                }
+            }
+
+            NoteTemplates.all.forEach { spec ->
+                val icon: ImageVector = when (spec.id) {
+                    TemplateId.MEETING_NOTES -> Icons.Rounded.Groups
+                    TemplateId.TRAVEL_PACKING -> Icons.Rounded.Luggage
+                    TemplateId.DAILY_GRATITUDE_ADHKAR -> Icons.Rounded.AutoAwesome
+                    TemplateId.EQUIPMENT_WORK_LOG -> Icons.Rounded.Build
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = spec.color.surfaceColor(),
+                    border = BorderStroke(1.dp, spec.color.borderColor()),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable {
+                            onDismiss()
+                            onSelectTemplate(spec.id)
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(GoldAccentDim),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = GoldAccent,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = stringResource(spec.titleRes),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = stringResource(spec.subtitleRes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = if (spec.type == NoteType.CHECKLIST) {
+                                Icons.AutoMirrored.Rounded.ListAlt
+                            } else {
+                                Icons.AutoMirrored.Rounded.Assignment
+                            },
+                            contentDescription = null,
+                            tint = MintConfirm,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Clean bottom sheet showing up to 10 local version snapshots with expandable preview & 1-tap Restore.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VersionHistorySheet(
+    revisions: List<NoteRevisionEntity>,
+    onRestore: (NoteRevisionEntity) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var expandedRevisionId by remember(revisions) { mutableStateOf(revisions.firstOrNull()?.id) }
+    val formatter = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = EmeraldSurface,
+        contentColor = TextPrimary
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.History,
+                        contentDescription = null,
+                        tint = GoldAccent
+                    )
+                    Column {
+                        Text(
+                            text = stringResource(R.string.version_history),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = GoldAccent
+                        )
+                        Text(
+                            text = stringResource(R.string.version_history_subtitle),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted
+                        )
+                    }
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.close),
+                        tint = TextSecondary
+                    )
+                }
+            }
+
+            if (revisions.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.version_history_empty),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = stringResource(R.string.version_history_empty_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    revisions.forEach { rev ->
+                        val isExpanded = expandedRevisionId == rev.id
+                        val timeStr = remember(rev.createdAtMs) { formatter.format(Date(rev.createdAtMs)) }
+                        val shortPreview = remember(rev.id, rev.body, rev.checklistJson) {
+                            NoteRevisionHelper.formatRevisionPreview(rev, maxLines = 2)
+                        }
+                        val fullPreview = remember(rev.id, rev.body, rev.checklistJson) {
+                            NoteRevisionHelper.formatRevisionPreview(rev, maxLines = 18)
+                        }
+                        val itemCount = remember(rev.id, rev.checklistJson) {
+                            if (rev.type == NoteType.CHECKLIST) {
+                                NoteRevisionHelper.decodeChecklistItems(rev.noteId, rev.checklistJson).size
+                            } else {
+                                0
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = EmeraldSurfaceElevated,
+                            border = BorderStroke(
+                                width = if (isExpanded) 1.5.dp else 1.dp,
+                                color = if (isExpanded) GoldAccent.copy(alpha = 0.7f) else EmeraldBorder
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    expandedRevisionId = if (isExpanded) null else rev.id
+                                }
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = timeStr,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = GoldAccent
+                                    )
+                                    if (rev.type == NoteType.CHECKLIST) {
+                                        Text(
+                                            text = stringResource(R.string.version_snapshot_checklist_count, itemCount),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MintConfirm
+                                        )
+                                    }
+                                }
+
+                                if (rev.title.isNotBlank()) {
+                                    Text(
+                                        text = rev.title,
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            textDirection = TextDirection.Content
+                                        ),
+                                        color = TextPrimary,
+                                        maxLines = if (isExpanded) 3 else 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                val shownBody = if (isExpanded) fullPreview else shortPreview
+                                if (shownBody.isNotBlank()) {
+                                    Text(
+                                        text = shownBody,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            textDirection = TextDirection.Content
+                                        ),
+                                        color = TextSecondary,
+                                        maxLines = if (isExpanded) 18 else 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                AnimatedVisibility(visible = isExpanded) {
+                                    Column {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        HorizontalDivider(color = EmeraldBorder.copy(alpha = 0.5f))
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Button(
+                                            onClick = {
+                                                onDismiss()
+                                                onRestore(rev)
+                                            },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = GoldAccent,
+                                                contentColor = EmeraldBackground
+                                            ),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Restore,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(stringResource(R.string.version_restore))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val TAG_URL = "url"
+private const val TAG_HASHTAG = "hashtag"
+private const val TAG_WIKI = "wiki"
+
+/**
+ * Lightweight distraction-free Markdown preview renderer supporting headings, bullets,
+ * numbered lists, inline bold/italic/code/strikethrough, clickable URLs, #hashtags, and [[Note Links]].
+ */
+@Suppress("DEPRECATION")
+@Composable
+fun MarkdownPreviewView(
+    body: String,
+    onOpenUrl: (String) -> Unit,
+    onClickHashtag: (String) -> Unit,
+    onClickWikiLink: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val blocks = remember(body) { RichNoteParser.parseBlocks(body) }
+    if (blocks.isEmpty()) {
+        Text(
+            text = stringResource(R.string.body_placeholder),
+            style = MaterialTheme.typography.bodyLarge,
+            color = TextMuted,
+            modifier = modifier
+        )
+        return
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        blocks.forEach { block ->
+            when (block) {
+                is MarkdownBlock.Heading -> {
+                    val style = when (block.level) {
+                        1 -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                        2 -> MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        else -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                    }
+                    RichInlineText(
+                        text = block.text,
+                        baseColor = GoldAccent,
+                        textStyle = style,
+                        onOpenUrl = onOpenUrl,
+                        onClickHashtag = onClickHashtag,
+                        onClickWikiLink = onClickWikiLink
+                    )
+                }
+
+                is MarkdownBlock.BulletItem -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 8.dp)
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(GoldAccent)
+                        )
+                        RichInlineText(
+                            text = block.text,
+                            baseColor = TextPrimary.copy(alpha = 0.94f),
+                            textStyle = MaterialTheme.typography.bodyLarge,
+                            onOpenUrl = onOpenUrl,
+                            onClickHashtag = onClickHashtag,
+                            onClickWikiLink = onClickWikiLink,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                is MarkdownBlock.NumberedItem -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = block.number,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = GoldAccent
+                        )
+                        RichInlineText(
+                            text = block.text,
+                            baseColor = TextPrimary.copy(alpha = 0.94f),
+                            textStyle = MaterialTheme.typography.bodyLarge,
+                            onOpenUrl = onOpenUrl,
+                            onClickHashtag = onClickHashtag,
+                            onClickWikiLink = onClickWikiLink,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                is MarkdownBlock.TaskItem -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (block.checked) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
+                            contentDescription = null,
+                            tint = if (block.checked) MintConfirm else TextSecondary,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(18.dp)
+                        )
+                        RichInlineText(
+                            text = block.text,
+                            baseColor = if (block.checked) TextMuted else TextPrimary.copy(alpha = 0.94f),
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                textDecoration = if (block.checked) TextDecoration.LineThrough else TextDecoration.None
+                            ),
+                            onOpenUrl = onOpenUrl,
+                            onClickHashtag = onClickHashtag,
+                            onClickWikiLink = onClickWikiLink,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                is MarkdownBlock.Paragraph -> {
+                    RichInlineText(
+                        text = block.text,
+                        baseColor = TextPrimary.copy(alpha = 0.94f),
+                        textStyle = MaterialTheme.typography.bodyLarge,
+                        onOpenUrl = onOpenUrl,
+                        onClickHashtag = onClickHashtag,
+                        onClickWikiLink = onClickWikiLink
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Suppress("DEPRECATION")
+@Composable
+private fun RichInlineText(
+    text: String,
+    baseColor: Color,
+    textStyle: androidx.compose.ui.text.TextStyle,
+    onOpenUrl: (String) -> Unit,
+    onClickHashtag: (String) -> Unit,
+    onClickWikiLink: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val annotated = remember(text) { buildRichAnnotatedString(text) }
+    ClickableText(
+        text = annotated,
+        style = textStyle.copy(
+            color = baseColor,
+            textDirection = TextDirection.Content
+        ),
+        modifier = modifier.fillMaxWidth(),
+        onClick = { offset ->
+            annotated.getStringAnnotations(tag = TAG_WIKI, start = offset, end = offset)
+                .firstOrNull()?.let { onClickWikiLink(it.item); return@ClickableText }
+            annotated.getStringAnnotations(tag = TAG_HASHTAG, start = offset, end = offset)
+                .firstOrNull()?.let { onClickHashtag(it.item); return@ClickableText }
+            annotated.getStringAnnotations(tag = TAG_URL, start = offset, end = offset)
+                .firstOrNull()?.let { onOpenUrl(it.item); return@ClickableText }
+        }
+    )
+}
+
+private fun buildRichAnnotatedString(raw: String): AnnotatedString = buildAnnotatedString {
+    RichNoteParser.parseInline(raw).forEach { span ->
+        when (span) {
+            is InlineSpan.Plain -> append(span.text)
+            is InlineSpan.Bold -> {
+                val start = length
+                append(span.text)
+                addStyle(SpanStyle(fontWeight = FontWeight.Bold, color = TextPrimary), start, length)
+            }
+            is InlineSpan.Italic -> {
+                val start = length
+                append(span.text)
+                addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, length)
+            }
+            is InlineSpan.Strike -> {
+                val start = length
+                append(span.text)
+                addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough, color = TextMuted), start, length)
+            }
+            is InlineSpan.Code -> {
+                val start = length
+                append(" ${span.text} ")
+                addStyle(
+                    SpanStyle(
+                        fontFamily = FontFamily.Monospace,
+                        color = MintConfirm,
+                        background = EmeraldChip
+                    ),
+                    start,
+                    length
+                )
+            }
+            is InlineSpan.Hashtag -> {
+                val start = length
+                append(span.displayText)
+                addStyle(
+                    SpanStyle(
+                        color = GoldAccent,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    start,
+                    length
+                )
+                addStringAnnotation(TAG_HASHTAG, span.tag, start, length)
+            }
+            is InlineSpan.WikiLink -> {
+                val start = length
+                append(span.targetTitle)
+                addStyle(
+                    SpanStyle(
+                        color = MintConfirm,
+                        fontWeight = FontWeight.SemiBold,
+                        textDecoration = TextDecoration.Underline
+                    ),
+                    start,
+                    length
+                )
+                addStringAnnotation(TAG_WIKI, span.targetTitle, start, length)
+            }
+            is InlineSpan.WebLink -> {
+                val start = length
+                append(span.displayText)
+                addStyle(
+                    SpanStyle(
+                        color = MintConfirm,
+                        textDecoration = TextDecoration.Underline
+                    ),
+                    start,
+                    length
+                )
+                addStringAnnotation(TAG_URL, span.url, start, length)
+            }
+        }
+    }
+}
