@@ -1,40 +1,148 @@
 package com.sahl.notes.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.sahl.notes.data.AppThemeMode
 import com.sahl.notes.data.NoteColor
 
-fun NoteColor.surfaceColor(): Color = Color(backgroundHex)
-fun NoteColor.borderColor(): Color = Color(borderHex)
+/**
+ * Exact Light & Dark palette tokens matching `SahlTasks/SahlUi.kt` (`Palette(dark)`).
+ */
+@Immutable
+data class SahlPalette(
+    val dark: Boolean,
+    val bg: Color,
+    val surface: Color,
+    val surfaceAlt: Color,
+    val ink: Color,
+    val muted: Color,
+    val subtle: Color,
+    val ring: Color,
+    val green: Color,
+    val greenSoft: Color,
+    val gold: Color,
+    val goldWhisper: Color,
+    val goldSoft: Color,
+    val banner: Color,
+    val bannerInk: Color,
+    val orange: Color,
+    val blue: Color,
+    val red: Color,
+    val redSoft: Color
+)
+
+val DarkSahlPalette = SahlPalette(
+    dark = true,
+    bg = Color(0xFF0E1513),
+    surface = Color(0xFF17201D),
+    surfaceAlt = Color(0xFF1E2925),
+    ink = Color(0xFFE9EEEB),
+    muted = Color(0xFF9AA7A1),
+    subtle = Color(0xFF7B8983),
+    ring = Color(0xFF2A3531),
+    green = Color(0xFF1E8A70),
+    greenSoft = Color(0xFF16342A),
+    gold = Color(0xFFD4AF37),
+    goldWhisper = Color(0xFFE5BC54),
+    goldSoft = Color(0xFF3A3015),
+    banner = Color(0xFF22302B),
+    bannerInk = Color(0xFFE9EEEB),
+    orange = Color(0xFFE7A15B),
+    blue = Color(0xFF7FA8E8),
+    red = Color(0xFFEF7B7B),
+    redSoft = Color(0xFF3A1D1D)
+)
+
+val LightSahlPalette = SahlPalette(
+    dark = false,
+    bg = Color(0xFFF4F1EA),          // SahlTasks warm parchment
+    surface = Color(0xFFFFFFFF),     // SahlTasks crisp white cards
+    surfaceAlt = Color(0xFFF9F7F2),  // SahlTasks elevated warm surface
+    ink = Color(0xFF1D2421),         // SahlTasks charcoal ink
+    muted = Color(0xFF68716C),       // SahlTasks secondary ink
+    subtle = Color(0xFF7E8782),      // Tertiary subtle ink
+    ring = Color(0xFFDDD8CC),        // SahlTasks crisp warm divider/border
+    green = Color(0xFF0B5D4B),       // SahlUi.EMERALD
+    greenSoft = Color(0xFFE2F2EA),   // SahlTasks soft emerald tint
+    gold = Color(0xFFB58C18),        // Legible Sahl gold on light surfaces
+    goldWhisper = Color(0xFF94700D), // Warm gold whisper on parchment
+    goldSoft = Color(0xFFFFF4D6),    // SahlTasks soft gold tint
+    banner = Color(0xFF17201D),      // High-contrast snackbar banner
+    bannerInk = Color(0xFFE9EEEB),
+    orange = Color(0xFFB5621A),
+    blue = Color(0xFF3A6CB5),
+    red = Color(0xFFB23A3A),
+    redSoft = Color(0xFFF8E3E3)
+)
+
+val LocalSahlPalette = staticCompositionLocalOf { DarkSahlPalette }
+
+@Composable
+@ReadOnlyComposable
+fun NoteColor.surfaceColor(): Color =
+    if (LocalSahlPalette.current.dark) Color(backgroundHex) else Color(lightBackgroundHex)
+
+@Composable
+@ReadOnlyComposable
+fun NoteColor.borderColor(): Color =
+    if (LocalSahlPalette.current.dark) Color(borderHex) else Color(lightBorderHex)
+
 fun NoteColor.swatchColor(): Color = Color(swatchHex)
 
-private val SahlNotesColorScheme = darkColorScheme(
-    primary = GoldAccent,
-    onPrimary = EmeraldBackground,
-    primaryContainer = GoldAccentDim,
-    onPrimaryContainer = GoldAccent,
-    secondary = EmeraldAccent,
+private val SahlNotesDarkColorScheme = darkColorScheme(
+    primary = DarkSahlPalette.gold,
+    onPrimary = DarkSahlPalette.bg,
+    primaryContainer = DarkSahlPalette.goldSoft,
+    onPrimaryContainer = DarkSahlPalette.gold,
+    secondary = DarkSahlPalette.green,
     onSecondary = Color.White,
-    secondaryContainer = EmeraldSoft,
-    onSecondaryContainer = TextPrimary,
-    background = EmeraldBackground,
-    onBackground = TextPrimary,
-    surface = EmeraldSurface,
-    onSurface = TextPrimary,
-    surfaceVariant = EmeraldSurfaceElevated,
-    onSurfaceVariant = TextSecondary,
-    outline = EmeraldBorder,
+    secondaryContainer = DarkSahlPalette.greenSoft,
+    onSecondaryContainer = DarkSahlPalette.ink,
+    background = DarkSahlPalette.bg,
+    onBackground = DarkSahlPalette.ink,
+    surface = DarkSahlPalette.surface,
+    onSurface = DarkSahlPalette.ink,
+    surfaceVariant = DarkSahlPalette.surfaceAlt,
+    onSurfaceVariant = DarkSahlPalette.muted,
+    outline = DarkSahlPalette.ring,
     outlineVariant = Color(0xFF232E2A),
-    error = DangerRed,
+    error = DarkSahlPalette.red,
+    onError = Color.White
+)
+
+private val SahlNotesLightColorScheme = lightColorScheme(
+    primary = LightSahlPalette.green,
+    onPrimary = Color.White,
+    primaryContainer = LightSahlPalette.greenSoft,
+    onPrimaryContainer = LightSahlPalette.green,
+    secondary = LightSahlPalette.gold,
+    onSecondary = Color.White,
+    secondaryContainer = LightSahlPalette.goldSoft,
+    onSecondaryContainer = LightSahlPalette.ink,
+    background = LightSahlPalette.bg,
+    onBackground = LightSahlPalette.ink,
+    surface = LightSahlPalette.surface,
+    onSurface = LightSahlPalette.ink,
+    surfaceVariant = LightSahlPalette.surfaceAlt,
+    onSurfaceVariant = LightSahlPalette.muted,
+    outline = LightSahlPalette.ring,
+    outlineVariant = Color(0xFFE8E3D8),
+    error = LightSahlPalette.red,
     onError = Color.White
 )
 
@@ -103,14 +211,26 @@ fun buildSahlTypography(fontFamily: FontFamily): Typography = Typography(
 
 @Composable
 fun SahlNotesTheme(
+    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     content: @Composable () -> Unit
 ) {
+    val systemDark = isSystemInDarkTheme()
+    val isDark = when (themeMode) {
+        AppThemeMode.DARK -> true
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.SYSTEM -> systemDark
+    }
+    val palette = if (isDark) DarkSahlPalette else LightSahlPalette
+    val colorScheme = if (isDark) SahlNotesDarkColorScheme else SahlNotesLightColorScheme
     val context = LocalContext.current
     val fontFamily = remember(context) { ThmanyahFonts.fontFamily(context) }
     val typography = remember(fontFamily) { buildSahlTypography(fontFamily) }
-    MaterialTheme(
-        colorScheme = SahlNotesColorScheme,
-        typography = typography,
-        content = content
-    )
+
+    CompositionLocalProvider(LocalSahlPalette provides palette) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = typography,
+            content = content
+        )
+    }
 }

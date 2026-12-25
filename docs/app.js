@@ -423,6 +423,11 @@ function renderMarkdownHtml(body) {
       parts.push(`<div class="md-h md-h${lvl}">${renderInlineMarkdownHtml(h[2])}</div>`);
       continue;
     }
+    const quote = tLine.match(/^>\s*(.+)$/);
+    if (quote) {
+      parts.push(`<div class="md-quote">${renderInlineMarkdownHtml(quote[1])}</div>`);
+      continue;
+    }
     const task = tLine.match(/^[-*•]\s+\[([ xX])\]\s+(.+)$/);
     if (task) {
       const done = task[1].toLowerCase() === 'x';
@@ -1711,6 +1716,9 @@ function populateEditor(note) {
   });
 
   els.editorMetaStamp.textContent = `${t('editedPrefix')} ${formatShortDateTime(note.updatedAtMs)}`;
+  if (typeof updateEditorWordStatsAndBacklinks === 'function') {
+    updateEditorWordStatsAndBacklinks(note);
+  }
 }
 
 function renderEditorChecklist(note) {
@@ -2675,6 +2683,7 @@ function bindEvents() {
 async function init() {
   loadLocalCache();
   bindEvents();
+  initPowerFeaturesV050();
   applyLanguage();
 
   // Register Service Worker
@@ -2714,3 +2723,440 @@ async function init() {
 }
 
 init();
+
+// ============================================================================
+// v0.5.0 Web PWA Parity: Light/Dark Theme, Cmd+K Palette, Markdown Toolbar,
+// Backlinks, Word Stats, and Built-in + Custom User Templates
+// ============================================================================
+
+const THEME_STORAGE_KEY = 'sahlnotes_theme_v1';
+const CUSTOM_TEMPLATES_KEY = 'sahlnotes_custom_templates_v1';
+
+function getSavedThemeMode() {
+  try {
+    return localStorage.getItem(THEME_STORAGE_KEY) || 'system';
+  } catch {
+    return 'system';
+  }
+}
+
+function applyPwaTheme(mode) {
+  const effective = mode === 'system'
+    ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+    : mode;
+  document.documentElement.dataset.theme = effective;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', effective === 'light' ? '#F4F1EA' : '#0E1513');
+  const lbl = document.getElementById('themeToggleLabel');
+  if (lbl) {
+    const isAr = state.lang === 'ar';
+    if (mode === 'light') lbl.textContent = isAr ? 'فاتح' : 'Light';
+    else if (mode === 'dark') lbl.textContent = isAr ? 'داكن' : 'Dark';
+    else lbl.textContent = isAr ? 'النظام' : 'System';
+  }
+}
+
+function updateEditorWordStatsAndBacklinks(note) {
+  const statsEl = document.getElementById('editorWordStats');
+  if (statsEl) {
+    const combined = [
+      els.editorTitle.value || '',
+      note.type === 'CHECKLIST'
+        ? (note.checklistItems || []).map((i) => i.text || '').join(' ')
+        : (els.editorBody.value || ''),
+    ].join(' ').trim();
+    const words = combined ? combined.split(/\s+/).filter(Boolean).length : 0;
+    const mins = words === 0 ? 0 : Math.max(1, Math.ceil(words / 200));
+    statsEl.textContent = words === 0
+      ? ''
+      : (state.lang === 'ar' ? `${words} كلمة · ${mins} د` : `${words} words · ${mins}m read`);
+  }
+
+  const wrap = document.getElementById('editorBacklinksWrap');
+  const titleEl = document.getElementById('editorBacklinksTitle');
+  const listEl = document.getElementById('editorBacklinksList');
+  if (!wrap || !titleEl || !listEl) return;
+
+  const normTitle = normalizeArabic(note.title || '');
+  if (!normTitle) {
+    wrap.classList.add('hidden');
+    return;
+  }
+  const linking = [];
+  for (const cand of state.notes.values()) {
+    if (cand.id === note.id || cand.deleted || cand.isTrashed || cand.isLocked) continue;
+    const hay = `${cand.body || ''}\n${(cand.checklistItems || []).map((i) => i.text || '').join('\n')}`;
+    const matches = [...hay.matchAll(/\[\[([^\[\]\r\n]{1,120})\]\]/g)];
+    if (matches.some((m) => normalizeArabic(m[1]) === normTitle)) {
+      linking.push(cand);
+    }
+  }
+  if (linking.length === 0) {
+    wrap.classList.add('hidden');
+    return;
+  }
+  wrap.classList.remove('hidden');
+  titleEl.textContent = state.lang === 'ar'
+    ? `مرتبط من (${linking.length})`
+    : `Linked from (${linking.length})`;
+  listEl.innerHTML = '';
+  for (const src of linking) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'backlink-chip';
+    btn.textContent = src.title || (state.lang === 'ar' ? 'ملاحظة بدون عنوان' : 'Untitled note');
+    btn.addEventListener('click', () => openNoteEditor(src.id));
+    listEl.appendChild(btn);
+  }
+}
+
+function loadCustomTemplates() {
+  try {
+    const raw = localStorage.getItem(CUSTOM_TEMPLATES_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCustomTemplates(list) {
+  try {
+    localStorage.setItem(CUSTOM_TEMPLATES_KEY, JSON.stringify(list));
+  } catch {}
+}
+
+function getBuiltInTemplates() {
+  const ar = state.lang === 'ar';
+  return [
+    {
+      id: 'builtin_meeting',
+      title: ar ? 'ملاحظات اجتماع' : 'Meeting Notes',
+      type: 'TEXT',
+      colorKey: 'navy',
+      body: ar
+        ? '## جدول الأعمال\n- \n\n## أهم القرارات\n- \n\n## المهام المطلوبة\n- [ ] \n\n#اجتماع'
+        : '## Agenda\n- \n\n## Key Decisions\n- \n\n## Action Items\n- [ ] \n\n#meeting',
+      checklistItems: [],
+    },
+    {
+      id: 'builtin_travel',
+      title: ar ? 'قائمة تجهيز السفر' : 'Travel Packing Checklist',
+      type: 'CHECKLIST',
+      colorKey: 'default',
+      body: '',
+      checklistItems: (ar
+        ? ['جواز السفر والبطاقة', 'شاحن الهاتف', 'سجادة صلاة', 'الملابس', 'الأدوية']
+        : ['Passport & ID', 'Phone charger & power bank', 'Prayer mat', 'Clothes', 'Medications']
+      ).map((text, idx) => ({ id: newId(), text, isChecked: false, position: idx, updatedAtMs: Date.now() })),
+    },
+    {
+      id: 'builtin_adhkar',
+      title: ar ? 'الأذكار والامتنان اليومي' : 'Daily Gratitude & Adhkar',
+      type: 'CHECKLIST',
+      colorKey: 'gold',
+      body: '',
+      checklistItems: (ar
+        ? ['أذكار الصباح', 'الورد اليومي من القرآن', 'الحمد لله على ٣ نعم اليوم', 'أذكار المساء', 'أذكار النوم']
+        : ['Morning Adhkar', 'Daily Quran portion', 'Gratitude — 3 blessings today', 'Evening Adhkar', 'Before-sleep Adhkar']
+      ).map((text, idx) => ({ id: newId(), text, isChecked: false, position: idx, updatedAtMs: Date.now() })),
+    },
+    {
+      id: 'builtin_worklog',
+      title: ar ? 'سجل المعدات والعمل' : 'Equipment / Work Log',
+      type: 'TEXT',
+      colorKey: 'olive',
+      body: ar
+        ? '**الجهاز / المعدة:** \n**الموقع:** \n\n## الملاحظات\n- \n\n#عمل'
+        : '**Unit / Equipment:** \n**Location:** \n\n## Findings\n- \n\n#worklog',
+      checklistItems: [],
+    },
+  ];
+}
+
+function initPowerFeaturesV050() {
+  // 1) Theme toggle (System -> Light -> Dark)
+  let themeMode = getSavedThemeMode();
+  applyPwaTheme(themeMode);
+  const themeBtn = document.getElementById('themeToggleBtn');
+  themeBtn?.addEventListener('click', () => {
+    const order = ['system', 'light', 'dark'];
+    themeMode = order[(order.indexOf(themeMode) + 1) % order.length];
+    try { localStorage.setItem(THEME_STORAGE_KEY, themeMode); } catch {}
+    applyPwaTheme(themeMode);
+  });
+  window.matchMedia?.('(prefers-color-scheme: light)')?.addEventListener('change', () => {
+    if (themeMode === 'system') applyPwaTheme('system');
+  });
+
+  // 2) Editor Markdown Formatting Toolbar
+  const fmtBar = document.getElementById('editorFmtBar');
+  fmtBar?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-fmt]');
+    if (!btn || !els.editorBody || els.editorBody.readOnly) return;
+    const action = btn.dataset.fmt;
+    const ta = els.editorBody;
+    const start = ta.selectionStart ?? ta.value.length;
+    const end = ta.selectionEnd ?? ta.value.length;
+    const val = ta.value;
+    const sel = val.slice(start, end);
+    let next = val;
+    let ns = start;
+    let ne = end;
+
+    const wrap = (pre, suf) => {
+      next = val.slice(0, start) + pre + sel + suf + val.slice(end);
+      ns = start + pre.length;
+      ne = ns + sel.length;
+    };
+    const prefixLine = (pre) => {
+      const lineStart = val.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
+      const before = val.slice(0, lineStart);
+      const rest = val.slice(lineStart);
+      next = before + pre + rest;
+      ns = start + pre.length;
+      ne = end + pre.length;
+    };
+
+    if (action === 'bold') wrap('**', '**');
+    else if (action === 'italic') wrap('*', '*');
+    else if (action === 'code') wrap('`', '`');
+    else if (action === 'wikilink') wrap('[[', ']]');
+    else if (action === 'heading') prefixLine('## ');
+    else if (action === 'bullet') prefixLine('- ');
+    else if (action === 'checklist') prefixLine('- [ ] ');
+    else if (action === 'quote') prefixLine('> ');
+
+    ta.value = next;
+    ta.focus();
+    ta.setSelectionRange(ns, ne);
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+  els.editorBody?.addEventListener('input', () => {
+    const note = state.editingNoteId ? state.notes.get(state.editingNoteId) : null;
+    if (note) updateEditorWordStatsAndBacklinks(note);
+  });
+
+  // 3) Templates Modal + Save as Template
+  const templatesModal = document.getElementById('templatesModal');
+  const templatesList = document.getElementById('templatesModalList');
+  const openTemplatesModal = () => {
+    if (!templatesModal || !templatesList) return;
+    templatesList.innerHTML = '';
+    const custom = loadCustomTemplates();
+    const builtIn = getBuiltInTemplates();
+
+    const addSection = (label, items, deletable) => {
+      if (!items.length) return;
+      const h = document.createElement('div');
+      h.className = 'meta-block-label';
+      h.textContent = label;
+      templatesList.appendChild(h);
+      for (const tpl of items) {
+        const row = document.createElement('div');
+        row.className = 'template-row';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.style.cssText = 'flex:1;text-align:start;background:none;border:none;padding:0;';
+        btn.innerHTML = `<strong>${escapeHtml(tpl.title)}</strong><div class="cmd-item-sub">${tpl.type === 'CHECKLIST' ? 'Checklist' : 'Note'}</div>`;
+        btn.addEventListener('click', async () => {
+          templatesModal.classList.add('hidden');
+          const now = Date.now();
+          const created = {
+            id: newId(),
+            title: tpl.title,
+            body: tpl.body || '',
+            type: tpl.type || 'TEXT',
+            colorKey: tpl.colorKey || 'default',
+            isPinned: false,
+            isArchived: false,
+            isTrashed: false,
+            trashedAtMs: null,
+            createdAtMs: now,
+            updatedAtMs: now,
+            deleted: false,
+            reminderAtMs: null,
+            reminderRepeat: 'NONE',
+            isPinnedToShade: false,
+            isLocked: false,
+            labelIds: [],
+            checklistItems: (tpl.checklistItems || []).map((i, idx) => ({
+              id: newId(),
+              text: i.text || '',
+              isChecked: false,
+              position: idx,
+              updatedAtMs: now,
+            })),
+          };
+          await persistNote(created);
+          openNoteEditor(created.id);
+        });
+        row.appendChild(btn);
+        if (deletable) {
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'chip-btn danger-chip';
+          del.textContent = '×';
+          del.addEventListener('click', () => {
+            saveCustomTemplates(loadCustomTemplates().filter((x) => x.id !== tpl.id));
+            openTemplatesModal();
+          });
+          row.appendChild(del);
+        }
+        templatesList.appendChild(row);
+      }
+    };
+
+    addSection(state.lang === 'ar' ? 'قوالبي' : 'My Templates', custom, true);
+    addSection(state.lang === 'ar' ? 'القوالب الجاهزة' : 'Starter Templates', builtIn, false);
+    templatesModal.classList.remove('hidden');
+  };
+
+  document.getElementById('qcTemplatesBtn')?.addEventListener('click', openTemplatesModal);
+  document.getElementById('templatesBackdrop')?.addEventListener('click', () => templatesModal?.classList.add('hidden'));
+  document.getElementById('closeTemplatesModalBtn')?.addEventListener('click', () => templatesModal?.classList.add('hidden'));
+
+  document.getElementById('editorSaveTemplateBtn')?.addEventListener('click', () => {
+    const note = state.editingNoteId ? state.notes.get(state.editingNoteId) : null;
+    if (!note || note.isLocked) return;
+    const list = loadCustomTemplates();
+    list.unshift({
+      id: newId(),
+      title: (els.editorTitle.value || '').trim() || (state.lang === 'ar' ? 'قالب مخصص' : 'Custom Template'),
+      body: els.editorBody.value || '',
+      type: note.type,
+      colorKey: note.colorKey || 'default',
+      checklistItems: (note.checklistItems || []).map((i, idx) => ({ text: i.text, position: idx })),
+    });
+    saveCustomTemplates(list.slice(0, 30));
+    showToast(state.lang === 'ar' ? 'تم الحفظ في قوالبي' : 'Saved to My Templates');
+  });
+
+  // 4) Cmd/Ctrl+K Command Palette
+  const cmdModal = document.getElementById('cmdPaletteModal');
+  const cmdInput = document.getElementById('cmdPaletteInput');
+  const cmdResults = document.getElementById('cmdPaletteResults');
+  let activeIdx = 0;
+
+  const renderCmdResults = () => {
+    if (!cmdResults || !cmdInput) return;
+    const q = normalizeArabic(cmdInput.value || '');
+    const ar = state.lang === 'ar';
+    const actions = [
+      {
+        title: ar ? 'ملاحظة جديدة' : 'New Note',
+        sub: 'Action',
+        run: () => {
+          cmdModal.classList.add('hidden');
+          els.qcTitle?.focus();
+        },
+      },
+      {
+        title: ar ? 'القوالب الجاهزة وقوالبي' : 'Open Templates',
+        sub: 'Action',
+        run: () => {
+          cmdModal.classList.add('hidden');
+          openTemplatesModal();
+        },
+      },
+      {
+        title: ar ? 'تبديل المظهر (فاتح / داكن)' : 'Toggle Light / Dark Theme',
+        sub: 'Theme',
+        run: () => {
+          cmdModal.classList.add('hidden');
+          themeBtn?.click();
+        },
+      },
+      {
+        title: ar ? 'تصدير نسخة احتياطية JSON' : 'Export JSON Backup',
+        sub: 'Backup',
+        run: () => {
+          cmdModal.classList.add('hidden');
+          const blob = new Blob(
+            [JSON.stringify({ app: 'com.sahl.notes', schemaVersion: 4, exportedAtMs: Date.now(), notes: [...state.notes.values()], labels: [...state.labels.values()] }, null, 2)],
+            { type: 'application/json' }
+          );
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `SahlNotes-web-backup-${new Date().toISOString().slice(0, 10)}.json`;
+          a.click();
+          URL.revokeObjectURL(a.href);
+        },
+      },
+    ];
+
+    const matchingActions = actions.filter((a) => !q || normalizeArabic(a.title).includes(q));
+    const matchingNotes = [...state.notes.values()]
+      .filter((n) => !n.deleted && !n.isTrashed)
+      .filter((n) => {
+        if (!q) return true;
+        const hay = normalizeArabic(`${n.title || ''} ${n.isLocked ? '' : (n.body || '')} ${n.isLocked ? '' : (n.checklistItems || []).map((i) => i.text).join(' ')}`);
+        return q.split(' ').every((tok) => hay.includes(tok));
+      })
+      .sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0))
+      .slice(0, 12)
+      .map((n) => ({
+        title: n.title || (ar ? 'ملاحظة بدون عنوان' : 'Untitled note'),
+        sub: n.isLocked ? '🔒' : (n.type === 'CHECKLIST' ? '☑ Checklist' : 'Note'),
+        run: () => {
+          cmdModal.classList.add('hidden');
+          openNoteEditor(n.id);
+        },
+      }));
+
+    const rows = [...matchingNotes, ...matchingActions];
+    activeIdx = Math.min(activeIdx, Math.max(0, rows.length - 1));
+    cmdResults.innerHTML = '';
+    rows.forEach((item, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `cmd-item${idx === activeIdx ? ' active' : ''}`;
+      btn.innerHTML = `<span>${escapeHtml(item.title)}</span><span class="cmd-item-sub">${escapeHtml(item.sub)}</span>`;
+      btn.addEventListener('click', item.run);
+      cmdResults.appendChild(btn);
+    });
+    cmdResults._rows = rows;
+  };
+
+  const openCmdPalette = () => {
+    if (!cmdModal || !cmdInput) return;
+    cmdInput.value = '';
+    activeIdx = 0;
+    renderCmdResults();
+    cmdModal.classList.remove('hidden');
+    cmdInput.focus();
+  };
+
+  document.getElementById('cmdPaletteBtn')?.addEventListener('click', openCmdPalette);
+  document.getElementById('cmdPaletteBackdrop')?.addEventListener('click', () => cmdModal?.classList.add('hidden'));
+  cmdInput?.addEventListener('input', () => {
+    activeIdx = 0;
+    renderCmdResults();
+  });
+  cmdInput?.addEventListener('keydown', (e) => {
+    const rows = cmdResults?._rows || [];
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      activeIdx = (activeIdx + 1) % Math.max(1, rows.length);
+      renderCmdResults();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      activeIdx = (activeIdx - 1 + Math.max(1, rows.length)) % Math.max(1, rows.length);
+      renderCmdResults();
+    } else if (e.key === 'Enter' && rows[activeIdx]) {
+      e.preventDefault();
+      rows[activeIdx].run();
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (cmdModal?.classList.contains('hidden')) openCmdPalette();
+      else cmdModal?.classList.add('hidden');
+    } else if (e.key === 'Escape') {
+      cmdModal?.classList.add('hidden');
+      templatesModal?.classList.add('hidden');
+    }
+  });
+}

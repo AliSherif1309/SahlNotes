@@ -182,6 +182,32 @@ import com.sahl.notes.ui.theme.TextMuted
 import com.sahl.notes.ui.theme.TextPrimary
 import com.sahl.notes.ui.theme.TextSecondary
 import com.sahl.notes.ui.theme.borderColor
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.FindInPage
+import androidx.compose.material.icons.rounded.FormatIndentDecrease
+import androidx.compose.material.icons.rounded.FormatIndentIncrease
+import androidx.compose.material.icons.rounded.NoteAdd
+import com.sahl.notes.domain.ArabicSearchNormalizer
+import com.sahl.notes.domain.EditorUndoManager
+import com.sahl.notes.domain.MarkdownFormatAction
+import com.sahl.notes.domain.MarkdownFormatter
+import com.sahl.notes.domain.VoiceMarkerCodec
+import com.sahl.notes.domain.VoiceTimestampMarker
+import com.sahl.notes.ui.components.BacklinksFooterCard
+import com.sahl.notes.ui.components.DocumentScanPreviewDialog
+import com.sahl.notes.ui.components.EditorFormattingToolbar
+import com.sahl.notes.ui.components.FindInNoteBar
+import com.sahl.notes.ui.components.SketchPadDialog
+import com.sahl.notes.ui.theme.GoldAccentDim
+import com.sahl.notes.ui.theme.GoldButtonFill
+import com.sahl.notes.ui.theme.GoldButtonInk
 import com.sahl.notes.ui.theme.surfaceColor
 import com.sahl.notes.ui.theme.swatchColor
 import kotlinx.coroutines.delay
@@ -193,7 +219,12 @@ private class RichEditorVisualTransformation(
     private val linkColor: Color,
     private val hashtagColor: Color,
     private val wikiColor: Color,
-    private val codeBg: Color
+    private val codeBg: Color,
+    private val findQuery: String = "",
+    private val activeMatchIndex: Int = 0,
+    private val findBg: Color = Color.Transparent,
+    private val findActiveBg: Color = Color.Transparent,
+    private val findActiveFg: Color = Color.Black
 ) : VisualTransformation {
     private val codeRegex = Regex("""`[^`\r\n]+`""")
 
@@ -203,7 +234,8 @@ private class RichEditorVisualTransformation(
         val tags = RichNoteParser.extractHashtags(raw)
         val wikis = RichNoteParser.extractWikiLinks(raw)
         val codes = codeRegex.findAll(raw).toList()
-        if (links.isEmpty() && tags.isEmpty() && wikis.isEmpty() && codes.isEmpty()) {
+        val findRanges = if (findQuery.isNotBlank()) ArabicSearchNormalizer.findHighlightRanges(raw, findQuery) else emptyList()
+        if (links.isEmpty() && tags.isEmpty() && wikis.isEmpty() && codes.isEmpty() && findRanges.isEmpty()) {
             return TransformedText(text, OffsetMapping.Identity)
         }
         val styled = buildAnnotatedString {
@@ -250,10 +282,28 @@ private class RichEditorVisualTransformation(
                     end = link.end.coerceIn(0, raw.length)
                 )
             }
+            findRanges.forEachIndexed { idx, r ->
+                val isCurrent = idx == activeMatchIndex
+                addStyle(
+                    style = SpanStyle(
+                        background = if (isCurrent) findActiveBg else findBg,
+                        color = if (isCurrent) findActiveFg else hashtagColor,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    start = r.first.coerceIn(0, raw.length),
+                    end = (r.last + 1).coerceIn(0, raw.length)
+                )
+            }
         }
         return TransformedText(styled, OffsetMapping.Identity)
     }
 }
+
+private data class EditorUndoSnapshot(
+    val title: String,
+    val body: String,
+    val checklistItems: List<ChecklistItemEntity>
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -261,6 +311,7 @@ fun NoteEditorScreen(
     noteId: String,
     isNewlyCreated: Boolean,
     autoStartVoice: Boolean = false,
+    autoStartCameraOcr: Boolean = false,
     viewModel: NotesViewModel,
     allLabels: List<LabelEntity>,
     onSelectHashtag: (String) -> Unit,
@@ -274,7 +325,8 @@ fun NoteEditorScreen(
 
     var initialized by remember(noteId) { mutableStateOf(false) }
     var title by remember(noteId) { mutableStateOf("") }
-    var body by remember(noteId) { mutableStateOf("") }
+    var bodyValue by remember(noteId) { mutableStateOf(TextFieldValue("")) }
+    val body = bodyValue.text
     var noteType by remember(noteId) { mutableStateOf(NoteType.TEXT) }
     var noteColor by remember(noteId) { mutableStateOf(NoteColor.DEFAULT) }
     var isPinned by remember(noteId) { mutableStateOf(false) }
@@ -288,12 +340,36 @@ fun NoteEditorScreen(
     var completedExpanded by remember(noteId) { mutableStateOf(true) }
     var dirty by remember(noteId) { mutableStateOf(false) }
 
+    // Undo/Redo stack
+    val undoManager = remember(noteId) { EditorUndoManager<EditorUndoSnapshot>() }
+    var undoVersion by remember(noteId) { mutableStateOf(0) }
+    var suppressUndoPush by remember(noteId) { mutableStateOf(false) }
+
+    // Find-in-Note state
+    var showFindBar by remember(noteId) { mutableStateOf(false) }
+    var findQuery by remember(noteId) { mutableStateOf("") }
+    var findMatchIndex by remember(noteId) { mutableStateOf(0) }
+
+    // Checklist focus management for seamless Enter -> next item flow
+    val checklistFocusRequesters = remember(noteId) { mutableMapOf<String, FocusRequester>() }
+    var pendingFocusItemId by remember(noteId) { mutableStateOf<String?>(null) }
+
+    // Automatic Backlinks ("Linked from (N)")
+    val backlinks by remember(noteId, title) {
+        viewModel.observeBacklinks(noteId, title)
+    }.collectAsState(initial = emptyList())
+
     val scope = rememberCoroutineScope()
     val recorder = remember(noteId) { VoiceRecorderHelper() }
     var isRecording by remember(noteId) { mutableStateOf(false) }
     var recordingElapsedMs by remember(noteId) { mutableLongStateOf(0L) }
+    var recordingAmplitudes by remember(noteId) { mutableStateOf<List<Float>>(emptyList()) }
+    var recordingMarkers by remember(noteId) { mutableStateOf<List<VoiceTimestampMarker>>(emptyList()) }
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingCameraIsDocScan by remember { mutableStateOf(false) }
+    var pendingDocScanUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingDocScanTempFile by remember { mutableStateOf<File?>(null) }
     var transcribingAttachmentId by remember { mutableStateOf<String?>(null) }
     var extractingAttachmentId by remember(noteId) { mutableStateOf<String?>(null) }
     var pendingNotifAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -303,6 +379,8 @@ fun NoteEditorScreen(
     var showReminderSheet by remember { mutableStateOf(false) }
     var showImageSourceSheet by remember { mutableStateOf(false) }
     var showVersionHistorySheet by remember { mutableStateOf(false) }
+    var showSketchPad by remember { mutableStateOf(false) }
+    var annotatingAttachment by remember { mutableStateOf<NoteAttachmentEntity?>(null) }
     var viewingImage by remember { mutableStateOf<NoteAttachmentEntity?>(null) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showDeleteForeverConfirm by remember { mutableStateOf(false) }
@@ -347,18 +425,43 @@ fun NoteEditorScreen(
     ) { success ->
         val uri = pendingCameraUri
         val tempFile = pendingCameraFile
+        val isDocScan = pendingCameraIsDocScan
         pendingCameraUri = null
         pendingCameraFile = null
+        pendingCameraIsDocScan = false
         if (success && uri != null) {
-            scope.launch {
-                val ok = viewModel.attachImageFromUri(noteId, uri)
-                runCatching { tempFile?.delete() }
-                if (!ok) {
-                    Toast.makeText(context, context.getString(R.string.image_attach_failed), Toast.LENGTH_SHORT).show()
+            if (isDocScan) {
+                pendingDocScanUri = uri
+                pendingDocScanTempFile = tempFile
+            } else {
+                scope.launch {
+                    val ok = viewModel.attachImageFromUri(noteId, uri)
+                    runCatching { tempFile?.delete() }
+                    if (!ok) {
+                        Toast.makeText(context, context.getString(R.string.image_attach_failed), Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         } else {
             runCatching { tempFile?.delete() }
+        }
+    }
+
+    fun launchCameraCapture(asDocumentScan: Boolean) {
+        val (file, uri) = MediaStorage.createTempCameraCaptureUri(context)
+        pendingCameraFile = file
+        pendingCameraUri = uri
+        pendingCameraIsDocScan = asDocumentScan
+        runCatching { cameraLauncher.launch(uri) }.onFailure {
+            runCatching { file.delete() }
+            pendingCameraFile = null
+            pendingCameraUri = null
+            pendingCameraIsDocScan = false
+            Toast.makeText(
+                context,
+                context.getString(R.string.image_attach_failed),
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -378,7 +481,8 @@ fun NoteEditorScreen(
                     viewModel.updateAttachmentTranscript(targetId, spoken)
                 }
                 if (noteType == NoteType.TEXT) {
-                    body = if (body.isBlank()) spoken else "$body\n$spoken"
+                    val nextBody = if (body.isBlank()) spoken else "$body\n$spoken"
+                    bodyValue = TextFieldValue(nextBody, TextRange(nextBody.length))
                     dirty = true
                 }
             }
@@ -389,6 +493,8 @@ fun NoteEditorScreen(
         VoicePlayerController.stop()
         if (recorder.start(context)) {
             recordingElapsedMs = 0L
+            recordingAmplitudes = emptyList()
+            recordingMarkers = emptyList()
             isRecording = true
         } else {
             Toast.makeText(context, context.getString(R.string.voice_record_failed), Toast.LENGTH_SHORT).show()
@@ -410,11 +516,14 @@ fun NoteEditorScreen(
         val started = System.currentTimeMillis()
         while (isRecording) {
             recordingElapsedMs = System.currentTimeMillis() - started
-            delay(200L)
+            val amp = recorder.readNormalizedAmplitude()
+            recordingAmplitudes = (recordingAmplitudes + amp).takeLast(48)
+            delay(90L)
         }
     }
 
     var autoVoiceTriggered by remember(noteId) { mutableStateOf(false) }
+    var autoCameraOcrTriggered by remember(noteId) { mutableStateOf(false) }
 
     LaunchedEffect(initialized, autoStartVoice) {
         if (initialized && autoStartVoice && !autoVoiceTriggered && !isTrashed) {
@@ -427,11 +536,18 @@ fun NoteEditorScreen(
         }
     }
 
+    LaunchedEffect(initialized, autoStartCameraOcr) {
+        if (initialized && autoStartCameraOcr && !autoCameraOcrTriggered && !isTrashed) {
+            autoCameraOcrTriggered = true
+            launchCameraCapture(asDocumentScan = true)
+        }
+    }
+
     LaunchedEffect(observedNote?.note?.id) {
         val loaded = observedNote ?: return@LaunchedEffect
         if (!initialized) {
             title = loaded.note.title
-            body = loaded.note.body
+            bodyValue = TextFieldValue(loaded.note.body, TextRange(loaded.note.body.length))
             noteType = loaded.note.type
             noteColor = loaded.color
             isPinned = loaded.note.isPinned
@@ -440,7 +556,31 @@ fun NoteEditorScreen(
             isLocked = loaded.note.isLocked
             updatedAtMs = loaded.note.updatedAtMs
             checklistItems = loaded.orderedChecklistItems
+            undoManager.reset(EditorUndoSnapshot(loaded.note.title, loaded.note.body, loaded.orderedChecklistItems))
+            undoVersion++
             initialized = true
+        }
+    }
+
+    // Record Undo snapshots cleanly after typing pauses
+    LaunchedEffect(initialized, title, body, checklistItems) {
+        if (!initialized || isTrashed) return@LaunchedEffect
+        if (suppressUndoPush) {
+            suppressUndoPush = false
+            return@LaunchedEffect
+        }
+        delay(350L)
+        undoManager.push(EditorUndoSnapshot(title, body, checklistItems))
+        undoVersion++
+    }
+
+    // Focus newly inserted checklist item seamlessly
+    LaunchedEffect(pendingFocusItemId, checklistItems) {
+        val targetId = pendingFocusItemId ?: return@LaunchedEffect
+        val req = checklistFocusRequesters[targetId]
+        if (req != null) {
+            runCatching { req.requestFocus() }
+            pendingFocusItemId = null
         }
     }
 
@@ -524,13 +664,75 @@ fun NoteEditorScreen(
         )
     }
 
-    val linkVisualTransformation = remember {
+    val findMatchRanges = remember(body, findQuery, showFindBar) {
+        if (showFindBar && findQuery.isNotBlank()) {
+            ArabicSearchNormalizer.findHighlightRanges(body, findQuery)
+        } else {
+            emptyList()
+        }
+    }
+    val safeFindIndex = if (findMatchRanges.isEmpty()) 0 else findMatchIndex.coerceIn(0, findMatchRanges.lastIndex)
+
+    val mintColorVal = MintConfirm
+    val goldColorVal = GoldAccent
+    val codeBgVal = EmeraldSurfaceElevated
+    val findBgVal = GoldAccentDim
+    val findActiveBgVal = GoldButtonFill
+    val findActiveFgVal = GoldButtonInk
+    val linkVisualTransformation = remember(
+        mintColorVal, goldColorVal, codeBgVal, findQuery, safeFindIndex, showFindBar, findBgVal, findActiveBgVal, findActiveFgVal
+    ) {
         RichEditorVisualTransformation(
-            linkColor = MintConfirm,
-            hashtagColor = GoldAccent,
-            wikiColor = MintConfirm,
-            codeBg = EmeraldSurfaceElevated
+            linkColor = mintColorVal,
+            hashtagColor = goldColorVal,
+            wikiColor = mintColorVal,
+            codeBg = codeBgVal,
+            findQuery = if (showFindBar) findQuery else "",
+            activeMatchIndex = safeFindIndex,
+            findBg = findBgVal,
+            findActiveBg = findActiveBgVal,
+            findActiveFg = findActiveFgVal
         )
+    }
+
+    val wordStats = remember(title, body, checklistItems, noteType) {
+        MarkdownFormatter.computeWordStats(
+            title = title,
+            body = if (noteType == NoteType.TEXT) body else "",
+            checklistTexts = if (noteType == NoteType.CHECKLIST) checklistItems.map { it.text } else emptyList()
+        )
+    }
+
+    fun applyUndo() {
+        val prev = undoManager.undo() ?: return
+        suppressUndoPush = true
+        title = prev.title
+        bodyValue = TextFieldValue(prev.body, TextRange(prev.body.length))
+        checklistItems = prev.checklistItems
+        dirty = true
+        undoVersion++
+    }
+
+    fun applyRedo() {
+        val next = undoManager.redo() ?: return
+        suppressUndoPush = true
+        title = next.title
+        bodyValue = TextFieldValue(next.body, TextRange(next.body.length))
+        checklistItems = next.checklistItems
+        dirty = true
+        undoVersion++
+    }
+
+    fun applyMarkdownFormat(action: MarkdownFormatAction) {
+        if (isTrashed || noteType != NoteType.TEXT) return
+        val res = MarkdownFormatter.applyFormat(
+            text = bodyValue.text,
+            selectionStart = bodyValue.selection.min,
+            selectionEnd = bodyValue.selection.max,
+            action = action
+        )
+        bodyValue = TextFieldValue(res.text, TextRange(res.selectionStart, res.selectionEnd))
+        dirty = true
     }
     val detectedLinks = remember(body, noteType) {
         if (noteType == NoteType.TEXT) LinkExtractor.extract(body) else emptyList()
@@ -599,7 +801,8 @@ fun NoteEditorScreen(
                             dirty = true
                         }
                     } else {
-                        body = if (body.isBlank()) result.text else "$body\n\n${result.text}"
+                        val nextBody = if (body.isBlank()) result.text else "$body\n\n${result.text}"
+                        bodyValue = TextFieldValue(nextBody, TextRange(nextBody.length))
                         dirty = true
                     }
                     viewingImage = null
@@ -650,7 +853,7 @@ fun NoteEditorScreen(
         ).show()
     }
 
-    fun addChecklistItem(rawText: String) {
+    fun addChecklistItem(rawText: String, indentLevel: Int = 0) {
         val text = rawText.trim()
         if (text.isEmpty() || isTrashed) return
         val newItem = ChecklistItemEntity(
@@ -659,10 +862,32 @@ fun NoteEditorScreen(
             text = text,
             isChecked = false,
             position = groupedChecklist.active.size,
-            updatedAtMs = System.currentTimeMillis()
+            updatedAtMs = System.currentTimeMillis(),
+            indentLevel = indentLevel
         )
         checklistItems = ChecklistOrdering.reindexGrouped(checklistItems + newItem)
         newChecklistText = ""
+        dirty = true
+    }
+
+    fun insertChecklistItemAfter(afterItemId: String, indentLevel: Int) {
+        if (isTrashed) return
+        val grouped = ChecklistOrdering.group(checklistItems)
+        val active = grouped.active.toMutableList()
+        val idx = active.indexOfFirst { it.id == afterItemId }
+        val newItem = ChecklistItemEntity(
+            id = UUID.randomUUID().toString(),
+            noteId = noteId,
+            text = "",
+            isChecked = false,
+            position = if (idx >= 0) idx + 1 else active.size,
+            updatedAtMs = System.currentTimeMillis(),
+            indentLevel = indentLevel
+        )
+        if (idx >= 0) active.add(idx + 1, newItem) else active.add(newItem)
+        val reindexed = (active + grouped.completed).mapIndexed { i, it -> it.copy(position = i) }
+        checklistItems = reindexed
+        pendingFocusItemId = newItem.id
         dirty = true
     }
 
@@ -803,6 +1028,46 @@ fun NoteEditorScreen(
                     ) {
                         DropdownMenuItem(
                             leadingIcon = {
+                                Icon(Icons.Rounded.FindInPage, contentDescription = null, tint = GoldAccent)
+                            },
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.find_in_note),
+                                    color = TextPrimary
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                showFindBar = !showFindBar
+                                if (!showFindBar) findQuery = ""
+                            }
+                        )
+                        if (!isLocked) {
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.NoteAdd, contentDescription = null, tint = MintConfirm)
+                                },
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.save_as_template),
+                                        color = TextPrimary
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    flushSave()
+                                    viewModel.saveNoteAsCustomTemplate(noteId) {
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.template_saved_toast),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            leadingIcon = {
                                 Icon(Icons.Rounded.History, contentDescription = null, tint = GoldAccent)
                             },
                             text = {
@@ -902,7 +1167,7 @@ fun NoteEditorScreen(
                                     showMoreMenu = false
                                     isPreviewMode = false
                                     checklistItems = ChecklistOrdering.bodyToChecklistItems(noteId, body)
-                                    body = ""
+                                    bodyValue = TextFieldValue("")
                                     noteType = NoteType.CHECKLIST
                                     dirty = true
                                 }
@@ -917,7 +1182,8 @@ fun NoteEditorScreen(
                                 },
                                 onClick = {
                                     showMoreMenu = false
-                                    body = ChecklistOrdering.checklistItemsToBody(checklistItems)
+                                    val converted = ChecklistOrdering.checklistItemsToBody(checklistItems)
+                                    bodyValue = TextFieldValue(converted, TextRange(converted.length))
                                     checklistItems = emptyList()
                                     noteType = NoteType.TEXT
                                     dirty = true
@@ -1021,6 +1287,33 @@ fun NoteEditorScreen(
             }
         }
 
+        // In-Editor Find-in-Note bar
+        AnimatedVisibility(visible = showFindBar) {
+            FindInNoteBar(
+                query = findQuery,
+                matchCount = findMatchRanges.size,
+                currentMatchIndex = safeFindIndex,
+                onQueryChange = {
+                    findQuery = it
+                    findMatchIndex = 0
+                },
+                onPrevMatch = {
+                    if (findMatchRanges.isNotEmpty()) {
+                        findMatchIndex = (safeFindIndex - 1 + findMatchRanges.size) % findMatchRanges.size
+                    }
+                },
+                onNextMatch = {
+                    if (findMatchRanges.isNotEmpty()) {
+                        findMatchIndex = (safeFindIndex + 1) % findMatchRanges.size
+                    }
+                },
+                onClose = {
+                    showFindBar = false
+                    findQuery = ""
+                }
+            )
+        }
+
         // Scrollable Editor Body
         Column(
             modifier = Modifier
@@ -1048,7 +1341,7 @@ fun NoteEditorScreen(
                 )
             }
 
-            // Attached WebP Images Strip with 1-tap Offline ML Kit OCR
+            // Attached WebP Images Strip with 1-tap Offline ML Kit OCR + Photo Annotation
             ImageThumbnailStrip(
                 images = observedNote?.imageAttachments.orEmpty(),
                 noteColor = noteColor,
@@ -1056,28 +1349,47 @@ fun NoteEditorScreen(
                 extractingAttachmentId = extractingAttachmentId,
                 onOpenImage = { viewingImage = it },
                 onExtractText = { runImageOcr(it) },
+                onAnnotateImage = { annotatingAttachment = it },
                 onDeleteImage = { viewModel.deleteAttachment(it.id) }
             )
 
-            // Live Voice Recording Bar
+            // Live Voice Recording Bar with real-time waveform + timestamp markers
             if (isRecording) {
                 LiveRecordingBar(
                     elapsedMs = recordingElapsedMs,
+                    amplitudes = recordingAmplitudes,
+                    markerCount = recordingMarkers.size,
+                    onAddMarker = {
+                        recordingMarkers = recordingMarkers + VoiceTimestampMarker(
+                            id = UUID.randomUUID().toString(),
+                            positionMs = recordingElapsedMs
+                        )
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.voice_marker_added_toast),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
                     onCancel = {
                         recorder.cancel()
                         isRecording = false
+                        recordingAmplitudes = emptyList()
+                        recordingMarkers = emptyList()
                     },
                     onStopAndSave = {
                         val clip = recorder.stop()
+                        val markersJson = VoiceMarkerCodec.encode(recordingMarkers)
                         isRecording = false
+                        recordingAmplitudes = emptyList()
+                        recordingMarkers = emptyList()
                         if (clip != null) {
-                            viewModel.attachVoiceClip(noteId, clip.relativePath, clip.durationMs)
+                            viewModel.attachVoiceClip(noteId, clip.relativePath, clip.durationMs, markersJson)
                         }
                     }
                 )
             }
 
-            // Attached Voice Notes
+            // Attached Voice Notes (custom waveform scrub bar + 1x/1.5x/2x speed + markers)
             VoiceAttachmentsColumn(
                 voices = observedNote?.voiceAttachments.orEmpty(),
                 readOnly = isTrashed,
@@ -1102,6 +1414,9 @@ fun NoteEditorScreen(
                             Toast.LENGTH_SHORT
                         ).show()
                     }
+                },
+                onUpdateMarkers = { clip, json ->
+                    viewModel.updateAttachmentMarkers(clip.id, json)
                 },
                 onDelete = { viewModel.deleteAttachment(it.id) }
             )
@@ -1145,17 +1460,27 @@ fun NoteEditorScreen(
                     ) {
                         MarkdownPreviewView(
                             body = body,
+                            showSendToSahlTasks = sahlTasksInstalled && !isLocked,
                             onOpenUrl = { url -> openExternalUrl(context, url) },
                             onClickHashtag = { tag ->
                                 flushSave()
                                 onSelectHashtag(tag)
                             },
                             onClickWikiLink = { target -> handleWikiLinkTap(target) },
+                            onSendTaskLineToSahlTasks = { taskLine ->
+                                SahlTasksHandoff.sendSingleItemToSahlTasks(
+                                    context = context,
+                                    itemText = taskLine,
+                                    noteTitle = title,
+                                    reminderAtMs = observedNote?.note?.reminderAtMs,
+                                    sourceNoteId = noteId
+                                )
+                            },
                             modifier = Modifier.padding(14.dp)
                         )
                     }
                 } else {
-                    // Instant distraction-free text editor with live URL / #hashtag / [[wiki]] highlight
+                    // Instant distraction-free text editor with live URL / #hashtag / [[wiki]] / Find highlight
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1169,11 +1494,12 @@ fun NoteEditorScreen(
                             )
                         }
                         BasicTextField(
-                            value = body,
-                            onValueChange = {
+                            value = bodyValue,
+                            onValueChange = { next ->
                                 if (!isTrashed) {
-                                    body = it
-                                    dirty = true
+                                    val textChanged = next.text != bodyValue.text
+                                    bodyValue = next
+                                    if (textChanged) dirty = true
                                 }
                             },
                             readOnly = isTrashed,
@@ -1338,33 +1664,60 @@ fun NoteEditorScreen(
                     }
                 )
 
-                // Checklist Editor: Active items
+                // Checklist Editor: Active items with touch drag-to-reorder, sub-item indent, Enter flow & SahlTasks handoff
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     groupedChecklist.active.forEachIndexed { index, item ->
+                        val itemFocusRequester = remember(item.id) {
+                            checklistFocusRequesters.getOrPut(item.id) { FocusRequester() }
+                        }
                         ChecklistEditorRow(
                             item = item,
                             canMoveUp = !isTrashed && index > 0,
                             canMoveDown = !isTrashed && index < groupedChecklist.active.lastIndex,
                             readOnly = isTrashed,
+                            showSendToSahlTasks = sahlTasksInstalled && !isLocked && item.text.isNotBlank(),
+                            focusRequester = itemFocusRequester,
                             onToggleChecked = {
                                 checklistItems = ChecklistOrdering.toggleItem(checklistItems, item.id)
                                 dirty = true
                             },
                             onTextChange = { nextText ->
-                                checklistItems = checklistItems.map {
-                                    if (it.id == item.id) it.copy(text = nextText, updatedAtMs = System.currentTimeMillis()) else it
+                                if (nextText.contains('\n')) {
+                                    val clean = nextText.replace("\n", "")
+                                    checklistItems = checklistItems.map {
+                                        if (it.id == item.id) it.copy(text = clean, updatedAtMs = System.currentTimeMillis()) else it
+                                    }
+                                    insertChecklistItemAfter(item.id, item.indentLevel)
+                                } else {
+                                    checklistItems = checklistItems.map {
+                                        if (it.id == item.id) it.copy(text = nextText, updatedAtMs = System.currentTimeMillis()) else it
+                                    }
+                                    dirty = true
                                 }
+                            },
+                            onEnterNext = {
+                                insertChecklistItemAfter(item.id, item.indentLevel)
+                            },
+                            onToggleIndent = {
+                                val nextIndent = if (item.indentLevel > 0) 0 else 1
+                                checklistItems = ChecklistOrdering.setIndent(checklistItems, item.id, nextIndent)
                                 dirty = true
                             },
-                            onMoveUp = {
-                                checklistItems = ChecklistOrdering.moveActiveItem(checklistItems, item.id, -1)
+                            onDragReorder = { deltaSteps ->
+                                checklistItems = ChecklistOrdering.moveActiveItem(checklistItems, item.id, deltaSteps)
                                 dirty = true
                             },
-                            onMoveDown = {
-                                checklistItems = ChecklistOrdering.moveActiveItem(checklistItems, item.id, +1)
-                                dirty = true
+                            onSendItemToSahlTasks = {
+                                SahlTasksHandoff.sendSingleItemToSahlTasks(
+                                    context = context,
+                                    itemText = item.text,
+                                    noteTitle = title,
+                                    reminderAtMs = observedNote?.note?.reminderAtMs,
+                                    sourceNoteId = noteId
+                                )
                             },
                             onRemove = {
+                                checklistFocusRequesters.remove(item.id)
                                 checklistItems = ChecklistOrdering.reindexGrouped(
                                     checklistItems.filterNot { it.id == item.id }
                                 )
@@ -1479,6 +1832,7 @@ fun NoteEditorScreen(
                                         canMoveUp = false,
                                         canMoveDown = false,
                                         readOnly = isTrashed,
+                                        showSendToSahlTasks = false,
                                         onToggleChecked = {
                                             checklistItems = ChecklistOrdering.toggleItem(checklistItems, item.id)
                                             dirty = true
@@ -1489,8 +1843,10 @@ fun NoteEditorScreen(
                                             }
                                             dirty = true
                                         },
-                                        onMoveUp = {},
-                                        onMoveDown = {},
+                                        onEnterNext = {},
+                                        onToggleIndent = {},
+                                        onDragReorder = {},
+                                        onSendItemToSahlTasks = {},
                                         onRemove = {
                                             checklistItems = ChecklistOrdering.reindexGrouped(
                                                 checklistItems.filterNot { it.id == item.id }
@@ -1587,6 +1943,53 @@ fun NoteEditorScreen(
                 }
             }
 
+            // Collapsible Automatic Backlinks ("Linked from (N)")
+            if (backlinks.isNotEmpty()) {
+                BacklinksFooterCard(
+                    backlinks = backlinks,
+                    onOpenNote = { linked ->
+                        flushSave()
+                        onOpenLinkedNote(linked)
+                    }
+                )
+            }
+
+            // Word & Reading-Time Count + OCR Indexed Badge
+            if (wordStats.words > 0 || !observedNote?.note?.ocrIndex.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (wordStats.words > 0) {
+                        val statsLabel = if (wordStats.readingMinutes <= 1 && wordStats.words < 150) {
+                            stringResource(R.string.stats_words_short_fmt, wordStats.words)
+                        } else {
+                            stringResource(R.string.stats_words_read_fmt, wordStats.words, wordStats.readingMinutes)
+                        }
+                        Text(
+                            text = statsLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted
+                        )
+                    }
+                    if (!observedNote?.note?.ocrIndex.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = EmeraldSurfaceElevated,
+                            border = BorderStroke(1.dp, MintConfirm.copy(alpha = 0.45f))
+                        ) {
+                            Text(
+                                text = stringResource(R.string.ocr_indexed_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MintConfirm,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             // Last Edited + Version History trigger + Auto-save status footer
             val formattedTime = remember(updatedAtMs) {
                 DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(updatedAtMs))
@@ -1649,123 +2052,154 @@ fun NoteEditorScreen(
             }
         }
 
-        // Bottom Toolbar (Color, Labels, Pin, Archive, Delete)
+        // Floating Formatting Toolbar + Bottom Media/Action Toolbar (docked above keyboard)
         if (!isTrashed) {
-            Surface(
-                color = toolbarSurface,
-                tonalElevation = 2.dp,
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .imePadding()
             ) {
-                Column {
-                    HorizontalDivider(color = noteColor.borderColor().copy(alpha = 0.7f))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Color picker button with live swatch dot
-                        IconButton(onClick = { showColorSheet = true }) {
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(noteColor.swatchColor())
-                                    .border(1.5.dp, GoldAccent, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Palette,
-                                    contentDescription = stringResource(R.string.color),
-                                    tint = TextPrimary,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                            }
-                        }
+                // Floating Formatting & Undo/Redo Toolbar
+                val showFmtToolbar = remember(undoVersion, noteType, isPreviewMode) {
+                    !isPreviewMode && (noteType == NoteType.TEXT || undoManager.canUndo || undoManager.canRedo)
+                }
+                if (showFmtToolbar) {
+                    EditorFormattingToolbar(
+                        canUndo = undoVersion >= 0 && undoManager.canUndo,
+                        canRedo = undoVersion >= 0 && undoManager.canRedo,
+                        showMarkdownButtons = noteType == NoteType.TEXT,
+                        onUndo = ::applyUndo,
+                        onRedo = ::applyRedo,
+                        onFormat = ::applyMarkdownFormat
+                    )
+                }
 
-                        // Labels picker button
-                        IconButton(onClick = { showLabelsSheet = true }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Label,
-                                contentDescription = stringResource(R.string.labels),
-                                tint = TextSecondary
-                            )
-                        }
-
-                        // Attach Image (Camera / Gallery)
-                        IconButton(onClick = { showImageSourceSheet = true }) {
-                            Icon(
-                                imageVector = Icons.Rounded.AddPhotoAlternate,
-                                contentDescription = stringResource(R.string.attach_image),
-                                tint = TextSecondary
-                            )
-                        }
-
-                        // Record Voice Note
-                        IconButton(
-                            onClick = {
-                                if (isRecording) {
-                                    val clip = recorder.stop()
-                                    isRecording = false
-                                    if (clip != null) {
-                                        viewModel.attachVoiceClip(noteId, clip.relativePath, clip.durationMs)
-                                    }
-                                } else {
-                                    if (ContextCompat.checkSelfPermission(
-                                            context,
-                                            Manifest.permission.RECORD_AUDIO
-                                        ) == PackageManager.PERMISSION_GRANTED
-                                    ) {
-                                        startVoiceRecording()
-                                    } else {
-                                        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                    }
+                Surface(
+                    color = toolbarSurface,
+                    tonalElevation = 2.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column {
+                        HorizontalDivider(color = noteColor.borderColor().copy(alpha = 0.7f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // Color picker button with live swatch dot
+                            IconButton(onClick = { showColorSheet = true }) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(CircleShape)
+                                        .background(noteColor.swatchColor())
+                                        .border(1.5.dp, GoldAccent, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Palette,
+                                        contentDescription = stringResource(R.string.color),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(13.dp)
+                                    )
                                 }
                             }
-                        ) {
-                            Icon(
-                                imageVector = if (isRecording) Icons.Rounded.Stop else Icons.Rounded.Mic,
-                                contentDescription = stringResource(
-                                    if (isRecording) R.string.voice_stop_save else R.string.voice_record
-                                ),
-                                tint = if (isRecording) DangerRed else TextSecondary
-                            )
-                        }
 
-                        // Archive toggle
-                        IconButton(
-                            onClick = {
-                                flushSave()
-                                viewModel.toggleArchive(currentSnapshot.note, closeEditorIfOpen = true)
-                                onBack()
+                            // Labels picker button
+                            IconButton(onClick = { showLabelsSheet = true }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Label,
+                                    contentDescription = stringResource(R.string.labels),
+                                    tint = TextSecondary
+                                )
                             }
-                        ) {
-                            Icon(
-                                imageVector = if (isArchived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
-                                contentDescription = stringResource(
-                                    if (isArchived) R.string.unarchive else R.string.archive
-                                ),
-                                tint = TextSecondary
-                            )
-                        }
 
-                        // Move to Trash (5-second Undo Snackbar)
-                        IconButton(
-                            onClick = {
-                                flushSave()
-                                viewModel.moveToTrash(noteId, closeEditorIfOpen = true)
-                                onBack()
+                            // Attach Image / Scan Document
+                            IconButton(onClick = { showImageSourceSheet = true }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AddPhotoAlternate,
+                                    contentDescription = stringResource(R.string.attach_image),
+                                    tint = TextSecondary
+                                )
                             }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Delete,
-                                contentDescription = stringResource(R.string.delete),
-                                tint = DangerRed
-                            )
+
+                            // Draw Sketch / Handwriting Pad
+                            IconButton(onClick = { showSketchPad = true }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Brush,
+                                    contentDescription = stringResource(R.string.sketch_add),
+                                    tint = TextSecondary
+                                )
+                            }
+
+                            // Record Voice Note
+                            IconButton(
+                                onClick = {
+                                    if (isRecording) {
+                                        val clip = recorder.stop()
+                                        val markersJson = VoiceMarkerCodec.encode(recordingMarkers)
+                                        isRecording = false
+                                        recordingAmplitudes = emptyList()
+                                        recordingMarkers = emptyList()
+                                        if (clip != null) {
+                                            viewModel.attachVoiceClip(noteId, clip.relativePath, clip.durationMs, markersJson)
+                                        }
+                                    } else {
+                                        if (ContextCompat.checkSelfPermission(
+                                                context,
+                                                Manifest.permission.RECORD_AUDIO
+                                            ) == PackageManager.PERMISSION_GRANTED
+                                        ) {
+                                            startVoiceRecording()
+                                        } else {
+                                            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        }
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = if (isRecording) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                                    contentDescription = stringResource(
+                                        if (isRecording) R.string.voice_stop_save else R.string.voice_record
+                                    ),
+                                    tint = if (isRecording) DangerRed else TextSecondary
+                                )
+                            }
+
+                            // Archive toggle
+                            IconButton(
+                                onClick = {
+                                    flushSave()
+                                    viewModel.toggleArchive(currentSnapshot.note, closeEditorIfOpen = true)
+                                    onBack()
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = if (isArchived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
+                                    contentDescription = stringResource(
+                                        if (isArchived) R.string.unarchive else R.string.archive
+                                    ),
+                                    tint = TextSecondary
+                                )
+                            }
+
+                            // Move to Trash (5-second Undo Snackbar)
+                            IconButton(
+                                onClick = {
+                                    flushSave()
+                                    viewModel.moveToTrash(noteId, closeEditorIfOpen = true)
+                                    onBack()
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Delete,
+                                    contentDescription = stringResource(R.string.delete),
+                                    tint = DangerRed
+                                )
+                            }
                         }
                     }
                 }
@@ -1825,27 +2259,66 @@ fun NoteEditorScreen(
 
     if (showImageSourceSheet) {
         ImageAttachSourceSheet(
-            onTakePhoto = {
-                val (file, uri) = MediaStorage.createTempCameraCaptureUri(context)
-                pendingCameraFile = file
-                pendingCameraUri = uri
-                runCatching { cameraLauncher.launch(uri) }.onFailure {
-                    runCatching { file.delete() }
-                    pendingCameraFile = null
-                    pendingCameraUri = null
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.image_attach_failed),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            },
+            onTakePhoto = { launchCameraCapture(asDocumentScan = false) },
             onPickGallery = {
                 galleryPickerLauncher.launch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                 )
             },
+            onScanDocument = { launchCameraCapture(asDocumentScan = true) },
             onDismiss = { showImageSourceSheet = false }
+        )
+    }
+
+    pendingDocScanUri?.let { uri ->
+        DocumentScanPreviewDialog(
+            sourceUri = uri,
+            onConfirm = { mode ->
+                val tempFile = pendingDocScanTempFile
+                pendingDocScanUri = null
+                pendingDocScanTempFile = null
+                scope.launch {
+                    val ok = viewModel.attachImageFromUri(
+                        noteId = noteId,
+                        uri = uri,
+                        scanAsDocument = true,
+                        enhanceMode = mode
+                    )
+                    runCatching { tempFile?.delete() }
+                    if (!ok) {
+                        Toast.makeText(context, context.getString(R.string.image_attach_failed), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+            onDismiss = {
+                runCatching { pendingDocScanTempFile?.delete() }
+                pendingDocScanUri = null
+                pendingDocScanTempFile = null
+            }
+        )
+    }
+
+    if (showSketchPad || annotatingAttachment != null) {
+        val bgPath = annotatingAttachment?.localPath
+        SketchPadDialog(
+            backgroundImagePath = bgPath,
+            onSaveBitmap = { bmp ->
+                showSketchPad = false
+                annotatingAttachment = null
+                scope.launch {
+                    val ok = viewModel.attachSketchBitmap(noteId, bmp)
+                    bmp.recycle()
+                    Toast.makeText(
+                        context,
+                        context.getString(if (ok) R.string.sketch_saved_toast else R.string.image_attach_failed),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onDismiss = {
+                showSketchPad = false
+                annotatingAttachment = null
+            }
         )
     }
 
@@ -1856,6 +2329,11 @@ fun NoteEditorScreen(
             isExtracting = extractingAttachmentId == img.id,
             onExtractText = if (!isTrashed) {
                 { runImageOcr(img) }
+            } else {
+                null
+            },
+            onAnnotate = if (!isTrashed) {
+                { annotatingAttachment = img }
             } else {
                 null
             },
@@ -1872,7 +2350,7 @@ fun NoteEditorScreen(
                     val restored = viewModel.restoreRevision(noteId, rev.id)
                     if (restored != null) {
                         title = restored.note.title
-                        body = restored.note.body
+                        bodyValue = TextFieldValue(restored.note.body, TextRange(restored.note.body.length))
                         noteType = restored.note.type
                         checklistItems = restored.orderedChecklistItems
                         updatedAtMs = restored.note.updatedAtMs
@@ -1910,10 +2388,14 @@ private fun ChecklistEditorRow(
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     readOnly: Boolean,
+    showSendToSahlTasks: Boolean = false,
+    focusRequester: FocusRequester? = null,
     onToggleChecked: () -> Unit,
     onTextChange: (String) -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
+    onEnterNext: () -> Unit,
+    onToggleIndent: () -> Unit,
+    onDragReorder: (Int) -> Unit,
+    onSendItemToSahlTasks: () -> Unit,
     onRemove: () -> Unit
 ) {
     val boxBg by animateColorAsState(
@@ -1924,14 +2406,44 @@ private fun ChecklistEditorRow(
         targetValue = if (item.isChecked) MintConfirm else TextSecondary,
         label = "check_border"
     )
+    var accumulatedDragPx by remember(item.id) { mutableStateOf(0f) }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 3.dp),
+            .padding(start = if (item.indentLevel > 0) 24.dp else 0.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        if (!readOnly && !item.isChecked && (canMoveUp || canMoveDown)) {
+            Icon(
+                imageVector = Icons.Rounded.DragIndicator,
+                contentDescription = stringResource(R.string.checklist_drag_reorder),
+                tint = TextMuted,
+                modifier = Modifier
+                    .size(20.dp)
+                    .pointerInput(item.id, canMoveUp, canMoveDown) {
+                        val stepPx = 42.dp.toPx()
+                        detectVerticalDragGestures(
+                            onDragStart = { accumulatedDragPx = 0f },
+                            onDragEnd = { accumulatedDragPx = 0f },
+                            onDragCancel = { accumulatedDragPx = 0f },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                accumulatedDragPx += dragAmount
+                                if (accumulatedDragPx >= stepPx) {
+                                    accumulatedDragPx -= stepPx
+                                    onDragReorder(+1)
+                                } else if (accumulatedDragPx <= -stepPx) {
+                                    accumulatedDragPx += stepPx
+                                    onDragReorder(-1)
+                                }
+                            }
+                        )
+                    }
+            )
+        }
+
         Box(
             modifier = Modifier
                 .size(22.dp)
@@ -1945,7 +2457,7 @@ private fun ChecklistEditorRow(
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
-                    tint = EmeraldBackground,
+                    tint = Color.White,
                     modifier = Modifier.size(15.dp)
                 )
             }
@@ -1955,39 +2467,48 @@ private fun ChecklistEditorRow(
             value = item.text,
             onValueChange = { if (!readOnly) onTextChange(it) },
             readOnly = readOnly,
+            singleLine = true,
             textStyle = MaterialTheme.typography.bodyLarge.copy(
                 color = if (item.isChecked) TextMuted else TextPrimary,
                 textDecoration = if (item.isChecked) TextDecoration.LineThrough else TextDecoration.None,
                 textDirection = TextDirection.Content
             ),
             cursorBrush = SolidColor(GoldAccent),
-            modifier = Modifier.weight(1f)
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(onNext = { if (!readOnly) onEnterNext() }),
+            modifier = Modifier
+                .weight(1f)
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
         )
 
         if (!readOnly && !item.isChecked) {
-            if (canMoveUp) {
-                IconButton(
-                    onClick = onMoveUp,
-                    modifier = Modifier.size(30.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ArrowUpward,
-                        contentDescription = stringResource(R.string.move_up),
-                        tint = TextMuted,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
+            IconButton(
+                onClick = onToggleIndent,
+                modifier = Modifier.size(28.dp)
+            ) {
+                Icon(
+                    imageVector = if (item.indentLevel > 0) {
+                        Icons.Rounded.FormatIndentDecrease
+                    } else {
+                        Icons.Rounded.FormatIndentIncrease
+                    },
+                    contentDescription = stringResource(
+                        if (item.indentLevel > 0) R.string.checklist_outdent else R.string.checklist_indent
+                    ),
+                    tint = TextMuted,
+                    modifier = Modifier.size(16.dp)
+                )
             }
-            if (canMoveDown) {
+            if (showSendToSahlTasks) {
                 IconButton(
-                    onClick = onMoveDown,
-                    modifier = Modifier.size(30.dp)
+                    onClick = onSendItemToSahlTasks,
+                    modifier = Modifier.size(28.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.ArrowDownward,
-                        contentDescription = stringResource(R.string.move_down),
-                        tint = TextMuted,
-                        modifier = Modifier.size(17.dp)
+                        imageVector = Icons.Rounded.Send,
+                        contentDescription = stringResource(R.string.send_item_to_sahl_tasks),
+                        tint = MintConfirm,
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             }
@@ -1996,13 +2517,13 @@ private fun ChecklistEditorRow(
         if (!readOnly) {
             IconButton(
                 onClick = onRemove,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(28.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.remove_item),
                     tint = TextMuted,
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }

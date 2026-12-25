@@ -6,7 +6,9 @@ import com.sahl.notes.data.NoteColor
 import com.sahl.notes.data.NoteEntity
 import com.sahl.notes.data.NoteType
 import com.sahl.notes.data.ReminderRepeat
+import com.sahl.notes.data.SyncConflictEntity
 import com.sahl.notes.domain.ChecklistOrdering
+import com.sahl.notes.domain.NoteRevisionHelper
 import java.time.Instant
 import java.util.UUID
 
@@ -37,7 +39,8 @@ object CloudSyncEngine {
         val text: String = "",
         val isChecked: Boolean = false,
         val position: Int = 0,
-        val updatedAtMs: Long = 0L
+        val updatedAtMs: Long = 0L,
+        val indentLevel: Int = 0
     )
 
     data class RemoteNote(
@@ -72,7 +75,8 @@ object CloudSyncEngine {
         val labelsToSaveLocally: List<LabelEntity> = emptyList(),
         val notesToSaveLocally: List<LocalNoteBundle> = emptyList(),
         val labelsToPush: List<Pair<String, Map<String, Any?>>> = emptyList(),
-        val notesToPush: List<Pair<String, Map<String, Any?>>> = emptyList()
+        val notesToPush: List<Pair<String, Map<String, Any?>>> = emptyList(),
+        val conflicts: List<SyncConflictEntity> = emptyList()
     ) {
         val hasLocalChanges: Boolean
             get() = labelsToSaveLocally.isNotEmpty() || notesToSaveLocally.isNotEmpty()
@@ -95,7 +99,8 @@ object CloudSyncEngine {
                     "text" to item.text,
                     "isChecked" to item.isChecked,
                     "position" to item.position,
-                    "updatedAtMs" to item.updatedAtMs.coerceAtLeast(effectiveUpdated)
+                    "updatedAtMs" to item.updatedAtMs.coerceAtLeast(effectiveUpdated),
+                    "indentLevel" to item.indentLevel
                 )
             }
         }
@@ -192,12 +197,14 @@ object CloudSyncEngine {
             val checked = (map["isChecked"] as? Boolean) ?: (map["checked"] as? Boolean) ?: false
             val pos = (map["position"] as? Number)?.toInt() ?: idx
             val itemUpd = maxOf(parseEpochMs(map["updatedAtMs"]), updatedAtMs)
+            val indent = ((map["indentLevel"] as? Number)?.toInt() ?: 0).coerceIn(0, ChecklistOrdering.MAX_INDENT_LEVEL)
             RemoteChecklistItem(
                 id = itemId,
                 text = text,
                 isChecked = checked,
                 position = pos,
-                updatedAtMs = itemUpd
+                updatedAtMs = itemUpd,
+                indentLevel = indent
             )
         }
 
@@ -276,7 +283,9 @@ object CloudSyncEngine {
         localLabels: List<LabelEntity>,
         remoteNotes: List<RemoteNote> = emptyList(),
         remoteLabels: List<RemoteLabel> = emptyList(),
-        pushAllLocal: Boolean = true
+        pushAllLocal: Boolean = true,
+        lastSyncedAtMs: Long = 0L,
+        nowMs: Long = System.currentTimeMillis()
     ): NoteSyncMergePlan {
         // ---- Labels merge ----
         val localLabelById = localLabels.associateBy { it.id }
@@ -322,6 +331,7 @@ object CloudSyncEngine {
         val remoteNoteById = remoteNotes.associateBy { it.id }
         val notesToSave = mutableListOf<LocalNoteBundle>()
         val notesToPush = mutableListOf<Pair<String, Map<String, Any?>>>()
+        val conflicts = mutableListOf<SyncConflictEntity>()
 
         val allNoteIds = linkedSetOf<String>().apply {
             addAll(remoteNoteById.keys)
@@ -333,11 +343,40 @@ object CloudSyncEngine {
             when {
                 local != null && remote != null -> {
                     val localUpd = effectiveUpdatedAt(local.note.updatedAtMs, local.note.createdAtMs)
-                    when (resolveLww(localUpd, local.note.deleted, remote.updatedAtMs, remote.deleted)) {
+                    val mergedRemote = toLocalNoteBundle(remote, local)
+                    // Detect true divergent edit when both sides changed after lastSyncedAtMs
+                    val isDivergentConflict = lastSyncedAtMs > 0L &&
+                        !local.note.deleted &&
+                        !remote.deleted &&
+                        !local.note.isLocked &&
+                        !remote.isLocked &&
+                        localUpd > lastSyncedAtMs &&
+                        remote.updatedAtMs > lastSyncedAtMs &&
+                        contentDiffers(local, mergedRemote)
+                    if (isDivergentConflict) {
+                        conflicts.add(
+                            SyncConflictEntity(
+                                id = "cloud_${local.note.id}",
+                                noteId = local.note.id,
+                                source = "cloud",
+                                localTitle = local.note.title,
+                                localBody = local.note.body,
+                                localType = local.note.type,
+                                localChecklistJson = NoteRevisionHelper.encodeChecklistItems(local.checklistItems),
+                                localUpdatedAtMs = localUpd,
+                                remoteTitle = mergedRemote.note.title,
+                                remoteBody = mergedRemote.note.body,
+                                remoteType = mergedRemote.note.type,
+                                remoteChecklistJson = NoteRevisionHelper.encodeChecklistItems(mergedRemote.checklistItems),
+                                remoteColorKey = mergedRemote.note.colorKey,
+                                remoteUpdatedAtMs = remote.updatedAtMs,
+                                detectedAtMs = nowMs
+                            )
+                        )
+                    } else when (resolveLww(localUpd, local.note.deleted, remote.updatedAtMs, remote.deleted)) {
                         Winner.REMOTE -> {
-                            val merged = toLocalNoteBundle(remote, local)
-                            if (!bundlesEquivalent(merged, local)) {
-                                notesToSave.add(merged)
+                            if (!bundlesEquivalent(mergedRemote, local)) {
+                                notesToSave.add(mergedRemote)
                             }
                         }
                         Winner.LOCAL -> {
@@ -363,8 +402,16 @@ object CloudSyncEngine {
             labelsToSaveLocally = labelsToSave,
             notesToSaveLocally = notesToSave,
             labelsToPush = labelsToPush,
-            notesToPush = notesToPush
+            notesToPush = notesToPush,
+            conflicts = conflicts
         )
+    }
+
+    private fun contentDiffers(a: LocalNoteBundle, b: LocalNoteBundle): Boolean {
+        if (a.note.title != b.note.title || a.note.body != b.note.body || a.note.type != b.note.type) return true
+        val itemsA = ChecklistOrdering.reindexGrouped(a.checklistItems).map { Triple(it.text, it.isChecked, it.indentLevel) }
+        val itemsB = ChecklistOrdering.reindexGrouped(b.checklistItems).map { Triple(it.text, it.isChecked, it.indentLevel) }
+        return itemsA != itemsB
     }
 
     private fun toLocalLabel(remote: RemoteLabel, existing: LabelEntity?): LabelEntity = LabelEntity(
@@ -412,7 +459,8 @@ object CloudSyncEngine {
                         text = item.text,
                         isChecked = item.isChecked,
                         position = item.position,
-                        updatedAtMs = item.updatedAtMs.coerceAtLeast(remote.updatedAtMs)
+                        updatedAtMs = item.updatedAtMs.coerceAtLeast(remote.updatedAtMs),
+                        indentLevel = item.indentLevel
                     )
                 }
             )

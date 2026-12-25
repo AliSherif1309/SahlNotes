@@ -346,4 +346,126 @@
     <string name="template_worklog_title">Equipment / Work Log</string>
     <string name="template_worklog_subtitle">Site, inspection status, and follow-up</string>
     <string name="template_worklog_body">**Unit / Equipment:** \n**Location / Site:** \n**Condition:** OK / Needs service\n\n## Findings\n- \n\n## Follow-Up\n- \n\n#worklog</string>
+
+    <!-- v0.5.0 Theme & Appearance -->
+    <string name="settings_theme_section">Appearance</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="settings_inline_quick_capture_title">Inline Quick-Capture Bar</string>
+    <string name="settings_inline_quick_capture_subtitle">Jot a 1-line note or paste a link directly from Home without leaving the list</string>
+    <string name="quick_capture_placeholder">Quick note or paste a link…</string>
+    <string name="quick_capture_save">Save quick note</string>
+    <string name="quick_capture_saved_toast">Quick note saved</string>
+
+    <!-- v0.5.0 Sort, Density & Combined Filters -->
+    <string name="sort_and_view_title">Sort &amp; Display</string>
+    <string name="sort_order_label">Sort by</string>
+    <string name="sort_edited">Last edited</string>
+    <string name="sort_created">Date created</string>
+    <string name="sort_title">Title (A–Z)</string>
+    <string name="sort_reminder">Reminder due</string>
+    <string name="card_density_label">Card density</string>
+    <string name="density_comfortable">Comfortable</string>
+    <string name="density_compact">Compact</string>
+    <string name="filter_color_label">Filter by color</string>
+    <string name="filter_clear_all">Clear filters</string>
+
+    <!-- v0.5.0 Multi-Select Batch Mode -->
+    <string name="batch_selected_fmt">%1$d selected</string>
+    <string name="batch_select_all">Select all</string>
+    <string name="batch_merge">Merge notes</string>
+    <string name="batch_merged_toast">Merged into one note</string>
+    <string name="batch_moved_to_trash_toast">Moved %1$d notes to Trash</string>
+    <string name="batch_archived_toast">Archived %1$d notes</string>
+    <string name="batch_select_note">Select</string>
+
+    <!-- v0.5.0 Editor Formatting Toolbar, Undo/Redo, Find & Stats -->
+    <string name="format_undo">Undo</string>
+    <string name="format_redo">Redo</string>
+    <string name="format_bold">Bold</string>
+    <string name="format_italic">Italic</string>
+    <string name="format_heading">Heading</string>
+    <string name="format_bullet">Bullet list</string>
+    <string name="format_checklist">Task item</string>
+    <string name="format_quote">Quote</string>
+    <string name="format_code">Inline code</string>
+    <string name="format_wikilink">Wiki link</string>
+    <string name="find_in_note">Find in note</string>
+    <string name="find_placeholder">Find in this note…</string>
+    <string name="find_matches_fmt">%1$d / %2$d</string>
+    <string name="find_no_matches">0 matches</string>
+    <string name="find_prev">Previous match</string>
+    <string name="find_next">Next match</string>
+    <string name="stats_words_read_fmt">%1$d words · %2$d min read</string>
+    <string name="stats_words_short_fmt">%1$d words · &lt;1 min</string>
+
+    <!-- v0.5.0 Checklist Drag & Sub-items & Single-Item Handoff -->
+    <string name="checklist_drag_reorder">Drag to reorder</string>
+    <string name="checklist_indent">Make sub-item</string>
+    <string name="checklist_outdent">Outdent item</string>
+    <string name="send_item_to_sahl_tasks">Send item to SahlTasks</string>
+
+    <!-- v0.5.0 Sketch Pad & Photo Annotation -->
+    <string name="sketch_add">Draw sketch</string>
+    <string name="sketch_annotate_photo">Annotate</string>
+    <string name="sketch_title">Sketch Pad</string>
+    <string name="sketch_eraser">Eraser</string>
+    <string name="sketch_pen">Pen</string>
+    <string name="sketch_clear">Clear</string>
+    <string name="sketch_saved_toast">Sketch attached to note</string>
+
+    <!-- v0.5.0 Voice Speed & Timestamp Markers -->
+    <string name="voice_speed">Playback speed</string>
+    <string name="voice_add_marker">Add marker</string>
+    <string name="voice_marker_added_toast">Timestamp marker added</string>
+    <string name="voice_markers_label">Markers</string>
+
+    <!-- v0.5.0 Document Scanner & Auto-Indexed OCR -->
+    <string name="image_scan_document">Scan document</string>
+    <string name="doc_scan_title">Document Scanner</string>
+    <string name="doc_scan_original">Original</string>
+    <string name="doc_scan_crisp">Crisp Color</string>
+    <string name="doc_scan_bw">B&amp;W High Contrast</string>
+    <string name="doc_scan_apply">Save &amp; Index OCR</string>
+    <string name="ocr_indexed_badge">OCR indexed</string>
+
+    <!-- v0.5.0 Backlinks & Custom Templates -->
+    <string name="backlinks_header_fmt">Linked from (%1$d)</string>
+    <string name="save_as_template">Save as template</string>
+    <string name="template_saved_toast">Saved to My Templates</string>
+    <string name="templates_custom_section">My Templates</string>
+    <string name="templates_builtin_section">Starter Templates</string>
+    <string name="template_delete">Delete template</string>
+
+    <!-- v0.5.0 Local Folder Sync & Conflict Resolution -->
+    <string name="folder_sync_section">Local Folder Sync</string>
+    <string name="folder_sync_subtitle">Sync notes across devices via Syncthing, Nextcloud, or Sahl Sync with zero Google account.</string>
+    <string name="folder_sync_pick">Choose sync folder</string>
+    <string name="folder_sync_connected_fmt">Folder: %1$s</string>
+    <string name="folder_sync_peers_fmt">%1$d device snapshots</string>
+    <string name="folder_sync_disconnect">Disconnect folder</string>
+    <string name="folder_sync_status_ok">Folder synced</string>
+    <string name="folder_sync_status_no_access">Folder access lost — pick again</string>
+    <string name="folder_sync_done_toast">Local folder synced</string>
+    <string name="folder_sync_error_toast">Folder sync failed</string>
+    <string name="sync_conflicts_banner_fmt">%1$d sync conflict(s) need review</string>
+    <string name="sync_conflicts_review">Review</string>
+    <string name="sync_conflicts_title">Resolve Sync Conflicts</string>
+    <string name="sync_conflict_local">This device</string>
+    <string name="sync_conflict_remote">Other device</string>
+    <string name="sync_conflict_keep_local">Keep Local</string>
+    <string name="sync_conflict_keep_remote">Keep Remote</string>
+    <string name="sync_conflict_keep_both">Keep Both</string>
+    <string name="sync_conflict_resolved_toast">Conflict resolved</string>
+
+    <!-- v0.5.0 Interactive Single-Note Widget & 1x4 Quick-Capture Widget -->
+    <string name="widget_single_name">SahlNotes Single Note</string>
+    <string name="widget_single_description">Pin one note or checklist to your home screen with live checkable checkboxes</string>
+    <string name="widget_single_pick_title">Choose a note for this widget</string>
+    <string name="widget_single_pick_empty">Create an unlocked note or checklist first</string>
+    <string name="widget_single_not_found">Note unavailable. Tap to open SahlNotes.</string>
+    <string name="widget_quick_bar_name">SahlNotes Quick Capture (1×4)</string>
+    <string name="widget_quick_bar_description">Instant 1-tap Note, Checklist, Voice, or Camera OCR capture bar</string>
+    <string name="widget_quick_camera_ocr">Camera OCR</string>
 </resources>

@@ -36,9 +36,12 @@ class NoteTypeConverters {
         NoteAttachmentEntity::class,
         LabelEntity::class,
         NoteLabelCrossRef::class,
-        NoteRevisionEntity::class
+        NoteRevisionEntity::class,
+        CustomTemplateEntity::class,
+        SyncConflictEntity::class,
+        NoteSearchFtsEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(NoteTypeConverters::class)
@@ -96,6 +99,61 @@ abstract class SahlNotesDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notes ADD COLUMN ocrIndex TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE checklist_items ADD COLUMN indentLevel INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE note_attachments ADD COLUMN markersJson TEXT NOT NULL DEFAULT '[]'")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `custom_templates` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `body` TEXT NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `colorKey` TEXT NOT NULL,
+                        `checklistJson` TEXT NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `sync_conflicts` (
+                        `id` TEXT NOT NULL,
+                        `noteId` TEXT NOT NULL,
+                        `source` TEXT NOT NULL,
+                        `localTitle` TEXT NOT NULL,
+                        `localBody` TEXT NOT NULL,
+                        `localType` TEXT NOT NULL,
+                        `localChecklistJson` TEXT NOT NULL,
+                        `localUpdatedAtMs` INTEGER NOT NULL,
+                        `remoteTitle` TEXT NOT NULL,
+                        `remoteBody` TEXT NOT NULL,
+                        `remoteType` TEXT NOT NULL,
+                        `remoteChecklistJson` TEXT NOT NULL,
+                        `remoteColorKey` TEXT NOT NULL,
+                        `remoteUpdatedAtMs` INTEGER NOT NULL,
+                        `detectedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_conflicts_noteId` ON `sync_conflicts` (`noteId`)")
+                db.execSQL(
+                    """
+                    CREATE VIRTUAL TABLE IF NOT EXISTS `note_search_fts` USING FTS4(
+                        `noteId` TEXT NOT NULL,
+                        `normalizedText` TEXT NOT NULL,
+                        tokenize=unicode61
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var instance: SahlNotesDatabase? = null
 
@@ -106,7 +164,7 @@ abstract class SahlNotesDatabase : RoomDatabase() {
                     SahlNotesDatabase::class.java,
                     "sahl_notes.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }

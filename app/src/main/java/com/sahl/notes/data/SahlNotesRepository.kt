@@ -1,6 +1,7 @@
 package com.sahl.notes.data
 
 import androidx.room.withTransaction
+import com.sahl.notes.domain.ArabicSearchNormalizer
 import com.sahl.notes.domain.BackupPayload
 import com.sahl.notes.domain.BackupSerializer
 import com.sahl.notes.domain.ChecklistOrdering
@@ -10,8 +11,10 @@ import com.sahl.notes.domain.NoteContentSnapshot
 import com.sahl.notes.domain.NoteRevisionHelper
 import com.sahl.notes.domain.ParsedKeepNote
 import com.sahl.notes.domain.TrashPolicy
+import com.sahl.notes.security.VaultCrypto
 import com.sahl.notes.sync.CloudSyncEngine
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArraySet
@@ -61,6 +64,42 @@ class SahlNotesRepository(
         surfaceRefreshListeners.forEach { runCatching { it() } }
     }
 
+    private suspend fun reindexNoteFts(noteId: String) {
+        val full = dao.getNoteById(noteId)
+        if (full == null || full.note.deleted) {
+            dao.deleteFtsEntry(noteId)
+            return
+        }
+        val normalized = ArabicSearchNormalizer.buildNormalizedFtsContent(full)
+        dao.replaceFtsEntry(noteId, normalized)
+    }
+
+    suspend fun ensureFtsIndexPopulated() {
+        val count = runCatching { dao.countFtsEntries() }.getOrDefault(0)
+        if (count > 0) return
+        rebuildFullFtsIndex()
+    }
+
+    suspend fun rebuildFullFtsIndex() {
+        val all = dao.getAllNonDeletedNotesWithDetails()
+        database.withTransaction {
+            dao.clearFtsIndex()
+            for (entry in all) {
+                val normalized = ArabicSearchNormalizer.buildNormalizedFtsContent(entry)
+                if (normalized.isNotBlank()) {
+                    dao.insertFtsEntry(NoteSearchFtsEntity(noteId = entry.note.id, normalizedText = normalized))
+                }
+            }
+        }
+    }
+
+    suspend fun searchNoteIdsFts(query: String): Set<String>? {
+        val ftsQuery = ArabicSearchNormalizer.buildFtsMatchQuery(query) ?: return null
+        return runCatching {
+            dao.searchNoteIdsFts(ftsQuery).toHashSet()
+        }.getOrNull()
+    }
+
     fun observeActiveNotes(): Flow<List<NoteWithDetails>> = dao.observeActiveNotes()
 
     fun observeArchivedNotes(): Flow<List<NoteWithDetails>> = dao.observeArchivedNotes()
@@ -69,13 +108,24 @@ class SahlNotesRepository(
 
     fun observeLabels(): Flow<List<LabelEntity>> = dao.observeLabels()
 
-    fun observeNoteById(noteId: String): Flow<NoteWithDetails?> = dao.observeNoteById(noteId)
+    fun observeCustomTemplates(): Flow<List<CustomTemplateEntity>> = dao.observeCustomTemplates()
+
+    fun observeSyncConflicts(): Flow<List<SyncConflictEntity>> = dao.observeSyncConflicts()
+
+    /** Transparently decrypts locked note fields in memory for authenticated editor sessions. */
+    fun observeNoteById(noteId: String): Flow<NoteWithDetails?> =
+        dao.observeNoteById(noteId).map { entry -> entry?.let { VaultCrypto.decryptNoteWithDetails(it) } }
 
     fun observeRevisions(noteId: String): Flow<List<NoteRevisionEntity>> = dao.observeRevisionsForNote(noteId)
 
     suspend fun getRevisions(noteId: String): List<NoteRevisionEntity> = dao.getRevisionsForNote(noteId)
 
-    suspend fun getNoteById(noteId: String): NoteWithDetails? = dao.getNoteById(noteId)
+    /** Returns decrypted snapshot for UI/editor/notifications when authorized. */
+    suspend fun getNoteById(noteId: String): NoteWithDetails? =
+        dao.getNoteById(noteId)?.let { VaultCrypto.decryptNoteWithDetails(it) }
+
+    /** Returns raw stored note (locked fields remain AES-GCM encrypted). */
+    suspend fun getRawStoredNoteById(noteId: String): NoteWithDetails? = dao.getNoteById(noteId)
 
     suspend fun getNotesWithActiveReminders(): List<NoteWithDetails> = dao.getNotesWithActiveReminders()
 
@@ -102,13 +152,91 @@ class SahlNotesRepository(
 
     suspend fun getAllLabelsForSync(): List<LabelEntity> = dao.getAllLabelsRaw()
 
+    suspend fun recordSyncConflicts(conflicts: List<SyncConflictEntity>) {
+        if (conflicts.isEmpty()) return
+        database.withTransaction {
+            conflicts.forEach { dao.upsertSyncConflict(it) }
+        }
+        notifySurfaceRefresh()
+    }
+
+    suspend fun resolveConflictKeepLocal(conflictId: String, nowMs: Long = clock()) {
+        val conflict = dao.getSyncConflictById(conflictId) ?: return
+        database.withTransaction {
+            val existing = dao.getRawNoteById(conflict.noteId)
+            if (existing != null && !existing.deleted) {
+                dao.upsertNote(existing.copy(updatedAtMs = maxOf(nowMs, conflict.remoteUpdatedAtMs + 1L)))
+            }
+            dao.deleteSyncConflict(conflictId)
+        }
+        notifyLocalMutation()
+    }
+
+    suspend fun resolveConflictKeepRemote(conflictId: String, nowMs: Long = clock()) {
+        val conflict = dao.getSyncConflictById(conflictId) ?: return
+        database.withTransaction {
+            val existing = dao.getRawNoteById(conflict.noteId)
+            if (existing != null && !existing.deleted) {
+                val updated = existing.copy(
+                    title = conflict.remoteTitle,
+                    body = conflict.remoteBody,
+                    type = conflict.remoteType,
+                    colorKey = NoteColor.fromKey(conflict.remoteColorKey).key,
+                    updatedAtMs = maxOf(nowMs, conflict.remoteUpdatedAtMs + 1L)
+                )
+                dao.upsertNote(VaultCrypto.encryptNoteForStorage(updated))
+                if (conflict.remoteType == NoteType.CHECKLIST) {
+                    val items = NoteRevisionHelper.decodeChecklistItems(conflict.noteId, conflict.remoteChecklistJson, nowMs)
+                    dao.replaceChecklistItems(conflict.noteId, VaultCrypto.encryptChecklistForStorage(updated.isLocked, items))
+                } else {
+                    dao.deleteChecklistItemsForNote(conflict.noteId)
+                }
+                reindexNoteFts(conflict.noteId)
+            }
+            dao.deleteSyncConflict(conflictId)
+        }
+        notifyLocalMutation()
+    }
+
+    suspend fun resolveConflictKeepBoth(conflictId: String, copySuffix: String = " (Conflict Copy)", nowMs: Long = clock()): NoteEntity? {
+        val conflict = dao.getSyncConflictById(conflictId) ?: return null
+        val copyId = UUID.randomUUID().toString()
+        val copyNote = NoteEntity(
+            id = copyId,
+            title = (conflict.remoteTitle.ifBlank { conflict.localTitle } + copySuffix).trim(),
+            body = conflict.remoteBody,
+            type = conflict.remoteType,
+            colorKey = NoteColor.fromKey(conflict.remoteColorKey).key,
+            createdAtMs = nowMs,
+            updatedAtMs = nowMs
+        )
+        database.withTransaction {
+            dao.upsertNote(copyNote)
+            if (conflict.remoteType == NoteType.CHECKLIST) {
+                val items = NoteRevisionHelper.decodeChecklistItems(copyId, conflict.remoteChecklistJson, nowMs)
+                dao.replaceChecklistItems(copyId, items)
+            }
+            val existing = dao.getRawNoteById(conflict.noteId)
+            if (existing != null && !existing.deleted) {
+                dao.upsertNote(existing.copy(updatedAtMs = maxOf(nowMs, conflict.remoteUpdatedAtMs + 1L)))
+            }
+            dao.deleteSyncConflict(conflictId)
+            reindexNoteFts(copyId)
+        }
+        notifyLocalMutation()
+        return copyNote
+    }
+
     suspend fun applyCloudMergePlan(
         plan: CloudSyncEngine.NoteSyncMergePlan,
         pendingNoteLabelIds: MutableMap<String, List<String>>? = null
     ) {
-        if (!plan.hasLocalChanges) return
+        if (!plan.hasLocalChanges && plan.conflicts.isEmpty()) return
         val pathsToDelete = mutableListOf<String>()
         database.withTransaction {
+            if (plan.conflicts.isNotEmpty()) {
+                plan.conflicts.forEach { dao.upsertSyncConflict(it) }
+            }
             if (plan.labelsToSaveLocally.isNotEmpty()) {
                 dao.upsertLabels(plan.labelsToSaveLocally)
                 for (label in plan.labelsToSaveLocally) {
@@ -121,7 +249,7 @@ class SahlNotesRepository(
             val knownLabelIds = dao.getAllLabelsRaw().mapTo(HashSet()) { it.id }
 
             for (bundle in plan.notesToSaveLocally) {
-                val note = bundle.note
+                val note = VaultCrypto.encryptNoteForStorage(bundle.note)
                 dao.upsertNote(note)
                 if (note.deleted) {
                     pathsToDelete.addAll(dao.getAttachmentsForNote(note.id).map { it.localPath })
@@ -129,13 +257,13 @@ class SahlNotesRepository(
                     dao.deleteChecklistItemsForNote(note.id)
                     dao.deleteCrossRefsForNote(note.id)
                     dao.deleteRevisionsForNote(note.id)
+                    dao.deleteFtsEntry(note.id)
+                    dao.deleteSyncConflictsForNote(note.id)
                     pendingNoteLabelIds?.remove(note.id)
                 } else {
                     if (note.type == NoteType.CHECKLIST) {
-                        dao.replaceChecklistItems(
-                            note.id,
-                            ChecklistOrdering.reindexGrouped(bundle.checklistItems.map { it.copy(noteId = note.id) })
-                        )
+                        val normalized = ChecklistOrdering.reindexGrouped(bundle.checklistItems.map { it.copy(noteId = note.id) })
+                        dao.replaceChecklistItems(note.id, VaultCrypto.encryptChecklistForStorage(note.isLocked, normalized))
                     } else {
                         dao.deleteChecklistItemsForNote(note.id)
                     }
@@ -148,10 +276,10 @@ class SahlNotesRepository(
                             pendingNoteLabelIds.remove(note.id)
                         }
                     }
+                    reindexNoteFts(note.id)
                 }
             }
 
-            // Reconcile any note labels that arrived before their label docs
             if (plan.labelsToSaveLocally.isNotEmpty() && !pendingNoteLabelIds.isNullOrEmpty()) {
                 val resolved = mutableListOf<String>()
                 for ((noteId, desiredIds) in pendingNoteLabelIds.entries) {
@@ -163,6 +291,7 @@ class SahlNotesRepository(
                     val validIds = desiredIds.filter { it in knownLabelIds }
                     if (validIds.isNotEmpty()) {
                         dao.replaceNoteLabels(noteId, validIds)
+                        reindexNoteFts(noteId)
                     }
                     if (validIds.size == desiredIds.size) {
                         resolved.add(noteId)
@@ -217,6 +346,7 @@ class SahlNotesRepository(
             if (initialAttachments.isNotEmpty()) {
                 dao.upsertAttachments(initialAttachments.map { it.copy(noteId = noteId) })
             }
+            reindexNoteFts(noteId)
         }
         notifyLocalMutation()
         return note
@@ -235,11 +365,12 @@ class SahlNotesRepository(
         forceSnapshot: Boolean = false
     ) {
         database.withTransaction {
-            val existing = dao.getRawNoteById(noteId) ?: return@withTransaction
-            if (existing.deleted) return@withTransaction
+            val rawExisting = dao.getRawNoteById(noteId) ?: return@withTransaction
+            if (rawExisting.deleted) return@withTransaction
+            val existing = VaultCrypto.decryptNoteForRead(rawExisting)
 
             val existingItems = if (existing.type == NoteType.CHECKLIST) {
-                dao.getNoteById(noteId)?.orderedChecklistItems.orEmpty()
+                VaultCrypto.decryptChecklistForRead(dao.getNoteById(noteId)?.orderedChecklistItems.orEmpty())
             } else {
                 emptyList()
             }
@@ -249,51 +380,54 @@ class SahlNotesRepository(
                 emptyList()
             }
 
-            val prevSnapshot = NoteContentSnapshot(
-                title = existing.title,
-                body = existing.body,
-                type = existing.type,
-                checklistJson = if (existing.type == NoteType.CHECKLIST) {
-                    NoteRevisionHelper.encodeChecklistItems(existingItems)
-                } else {
-                    "[]"
-                }
-            )
-            val incomingSnapshot = NoteContentSnapshot(
-                title = title,
-                body = body,
-                type = type,
-                checklistJson = if (type == NoteType.CHECKLIST) {
-                    NoteRevisionHelper.encodeChecklistItems(normalizedIncomingItems)
-                } else {
-                    "[]"
-                }
-            )
+            // Only store plaintext revisions for unlocked notes; locked notes never expose plaintext in revisions
+            if (!existing.isLocked) {
+                val prevSnapshot = NoteContentSnapshot(
+                    title = existing.title,
+                    body = existing.body,
+                    type = existing.type,
+                    checklistJson = if (existing.type == NoteType.CHECKLIST) {
+                        NoteRevisionHelper.encodeChecklistItems(existingItems)
+                    } else {
+                        "[]"
+                    }
+                )
+                val incomingSnapshot = NoteContentSnapshot(
+                    title = title,
+                    body = body,
+                    type = type,
+                    checklistJson = if (type == NoteType.CHECKLIST) {
+                        NoteRevisionHelper.encodeChecklistItems(normalizedIncomingItems)
+                    } else {
+                        "[]"
+                    }
+                )
 
-            val latestRev = dao.getRevisionsForNote(noteId).firstOrNull()
-            if (NoteRevisionHelper.shouldCaptureRevision(
-                    previous = prevSnapshot,
-                    incoming = incomingSnapshot,
-                    latestRevision = latestRev,
-                    nowMs = nowMs,
-                    force = forceSnapshot
-                )
-            ) {
-                dao.insertRevision(
-                    NoteRevisionEntity(
-                        id = UUID.randomUUID().toString(),
-                        noteId = noteId,
-                        title = prevSnapshot.title,
-                        body = prevSnapshot.body,
-                        type = prevSnapshot.type,
-                        checklistJson = prevSnapshot.checklistJson,
-                        createdAtMs = nowMs
+                val latestRev = dao.getRevisionsForNote(noteId).firstOrNull()
+                if (NoteRevisionHelper.shouldCaptureRevision(
+                        previous = prevSnapshot,
+                        incoming = incomingSnapshot,
+                        latestRevision = latestRev,
+                        nowMs = nowMs,
+                        force = forceSnapshot
                     )
-                )
-                dao.trimRevisionsForNote(noteId, NoteRevisionHelper.MAX_REVISIONS_PER_NOTE)
+                ) {
+                    dao.insertRevision(
+                        NoteRevisionEntity(
+                            id = UUID.randomUUID().toString(),
+                            noteId = noteId,
+                            title = prevSnapshot.title,
+                            body = prevSnapshot.body,
+                            type = prevSnapshot.type,
+                            checklistJson = prevSnapshot.checklistJson,
+                            createdAtMs = nowMs
+                        )
+                    )
+                    dao.trimRevisionsForNote(noteId, NoteRevisionHelper.MAX_REVISIONS_PER_NOTE)
+                }
             }
 
-            val updatedNote = existing.copy(
+            val updatedPlain = existing.copy(
                 title = title,
                 body = body,
                 type = type,
@@ -302,12 +436,52 @@ class SahlNotesRepository(
                 isArchived = isArchived,
                 updatedAtMs = nowMs
             )
-            dao.upsertNote(updatedNote)
+            dao.upsertNote(VaultCrypto.encryptNoteForStorage(updatedPlain))
             if (type == NoteType.CHECKLIST) {
-                dao.replaceChecklistItems(noteId, normalizedIncomingItems)
+                dao.replaceChecklistItems(
+                    noteId,
+                    VaultCrypto.encryptChecklistForStorage(updatedPlain.isLocked, normalizedIncomingItems)
+                )
             } else {
                 dao.deleteChecklistItemsForNote(noteId)
             }
+            reindexNoteFts(noteId)
+        }
+        notifyLocalMutation()
+    }
+
+    /** Interactive 1-tap checklist item toggle used from Home cards & Single-Note Home Widget. */
+    suspend fun toggleChecklistItem(noteId: String, itemId: String, nowMs: Long = clock()): NoteWithDetails? {
+        var updated: NoteWithDetails? = null
+        database.withTransaction {
+            val full = dao.getNoteById(noteId) ?: return@withTransaction
+            if (full.note.deleted || full.note.isTrashed || full.note.isLocked) return@withTransaction
+            if (full.note.type != NoteType.CHECKLIST) return@withTransaction
+            val toggled = ChecklistOrdering.toggleItem(full.checklistItems, itemId, nowMs)
+            dao.replaceChecklistItems(noteId, toggled)
+            dao.upsertNote(full.note.copy(updatedAtMs = nowMs))
+            reindexNoteFts(noteId)
+            updated = dao.getNoteById(noteId)
+        }
+        if (updated != null) notifyLocalMutation()
+        return updated
+    }
+
+    /** Appends auto-extracted photo OCR text into the note's hidden searchable OCR index & FTS. */
+    suspend fun appendNoteOcrIndex(noteId: String, extractedText: String, nowMs: Long = clock()) {
+        val cleaned = extractedText.trim()
+        if (cleaned.isEmpty()) return
+        database.withTransaction {
+            val raw = dao.getRawNoteById(noteId) ?: return@withTransaction
+            if (raw.deleted || raw.isTrashed) return@withTransaction
+            val plain = VaultCrypto.decryptNoteForRead(raw)
+            if (ArabicSearchNormalizer.normalize(plain.ocrIndex).contains(ArabicSearchNormalizer.normalize(cleaned))) {
+                return@withTransaction
+            }
+            val nextOcr = if (plain.ocrIndex.isBlank()) cleaned else "${plain.ocrIndex}\n$cleaned"
+            val updated = plain.copy(ocrIndex = nextOcr, updatedAtMs = nowMs)
+            dao.upsertNote(VaultCrypto.encryptNoteForStorage(updated))
+            reindexNoteFts(noteId)
         }
         notifyLocalMutation()
     }
@@ -319,12 +493,12 @@ class SahlNotesRepository(
     ): NoteWithDetails? {
         var restored: NoteWithDetails? = null
         database.withTransaction {
-            val existing = dao.getNoteById(noteId) ?: return@withTransaction
+            val rawFull = dao.getNoteById(noteId) ?: return@withTransaction
+            val existing = VaultCrypto.decryptNoteWithDetails(rawFull)
             if (existing.note.deleted || existing.note.isTrashed) return@withTransaction
             val revision = dao.getRevisionById(revisionId) ?: return@withTransaction
             if (revision.noteId != noteId) return@withTransaction
 
-            // Archive current live version before restoring so even a restore is reversible
             val currentSnapshot = NoteContentSnapshot(
                 title = existing.note.title,
                 body = existing.note.body,
@@ -337,7 +511,7 @@ class SahlNotesRepository(
             )
             val targetSnapshot = NoteRevisionHelper.fromRevision(revision)
             val latestRev = dao.getRevisionsForNote(noteId).firstOrNull()
-            if (NoteRevisionHelper.shouldCaptureRevision(
+            if (!existing.note.isLocked && NoteRevisionHelper.shouldCaptureRevision(
                     previous = currentSnapshot,
                     incoming = targetSnapshot,
                     latestRevision = latestRev,
@@ -359,25 +533,28 @@ class SahlNotesRepository(
                 dao.trimRevisionsForNote(noteId, NoteRevisionHelper.MAX_REVISIONS_PER_NOTE)
             }
 
-            dao.upsertNote(
-                existing.note.copy(
-                    title = revision.title,
-                    body = revision.body,
-                    type = revision.type,
-                    updatedAtMs = nowMs
-                )
+            val updatedPlain = existing.note.copy(
+                title = revision.title,
+                body = revision.body,
+                type = revision.type,
+                updatedAtMs = nowMs
             )
+            dao.upsertNote(VaultCrypto.encryptNoteForStorage(updatedPlain))
             if (revision.type == NoteType.CHECKLIST) {
                 val restoredItems = NoteRevisionHelper.decodeChecklistItems(
                     noteId = noteId,
                     checklistJson = revision.checklistJson,
                     nowMs = nowMs
                 )
-                dao.replaceChecklistItems(noteId, restoredItems)
+                dao.replaceChecklistItems(
+                    noteId,
+                    VaultCrypto.encryptChecklistForStorage(updatedPlain.isLocked, restoredItems)
+                )
             } else {
                 dao.deleteChecklistItemsForNote(noteId)
             }
-            restored = dao.getNoteById(noteId)
+            reindexNoteFts(noteId)
+            restored = dao.getNoteById(noteId)?.let { VaultCrypto.decryptNoteWithDetails(it) }
         }
         if (restored != null) {
             notifyLocalMutation()
@@ -385,17 +562,276 @@ class SahlNotesRepository(
         return restored
     }
 
+    /**
+     * Toggles vault lock and immediately encrypts (on lock) or decrypts (on unlock) the note body,
+     * OCR index, and checklist items at rest using Android Keystore AES-256-GCM.
+     */
     suspend fun setLocked(noteId: String, locked: Boolean, nowMs: Long = clock()): NoteWithDetails? {
-        val existing = dao.getRawNoteById(noteId) ?: return null
-        if (existing.deleted || existing.isTrashed) return null
-        dao.upsertNote(existing.copy(isLocked = locked, updatedAtMs = nowMs))
+        var result: NoteWithDetails? = null
+        database.withTransaction {
+            val rawFull = dao.getNoteById(noteId) ?: return@withTransaction
+            if (rawFull.note.deleted || rawFull.note.isTrashed) return@withTransaction
+            val plainFull = VaultCrypto.decryptNoteWithDetails(rawFull)
+            val nextNotePlain = plainFull.note.copy(isLocked = locked, updatedAtMs = nowMs)
+            val storedNote = if (locked) VaultCrypto.encryptNoteForStorage(nextNotePlain) else nextNotePlain
+            dao.upsertNote(storedNote)
+            if (plainFull.note.type == NoteType.CHECKLIST) {
+                val storedItems = if (locked) {
+                    VaultCrypto.encryptChecklistForStorage(true, plainFull.checklistItems)
+                } else {
+                    plainFull.checklistItems
+                }
+                dao.replaceChecklistItems(noteId, storedItems)
+            }
+            if (locked) {
+                // Purge plaintext revisions so locked note history doesn't linger unencrypted
+                dao.deleteRevisionsForNote(noteId)
+            }
+            reindexNoteFts(noteId)
+            result = dao.getNoteById(noteId)?.let { VaultCrypto.decryptNoteWithDetails(it) }
+        }
+        if (result != null) notifyLocalMutation()
+        return result
+    }
+
+    // ---- Custom User Templates ----
+
+    suspend fun saveNoteAsCustomTemplate(noteId: String, customTitle: String? = null, nowMs: Long = clock()): CustomTemplateEntity? {
+        val full = getNoteById(noteId) ?: return null
+        if (full.note.deleted || full.note.isLocked) return null
+        val title = (customTitle?.trim()?.takeIf { it.isNotEmpty() } ?: full.note.title.trim()).ifEmpty { "Template" }
+        val checklistJson = if (full.note.type == NoteType.CHECKLIST) {
+            NoteRevisionHelper.encodeChecklistItems(full.orderedChecklistItems.map { it.copy(isChecked = false) })
+        } else {
+            "[]"
+        }
+        val entity = CustomTemplateEntity(
+            id = UUID.randomUUID().toString(),
+            title = title,
+            body = full.note.body,
+            type = full.note.type,
+            colorKey = full.note.colorKey,
+            checklistJson = checklistJson,
+            createdAtMs = nowMs,
+            updatedAtMs = nowMs
+        )
+        dao.upsertCustomTemplate(entity)
+        return entity
+    }
+
+    suspend fun createNoteFromCustomTemplate(templateId: String, nowMs: Long = clock()): NoteEntity? {
+        val tpl = dao.getCustomTemplateById(templateId) ?: return null
+        val items = if (tpl.type == NoteType.CHECKLIST) {
+            NoteRevisionHelper.decodeChecklistItems("", tpl.checklistJson, nowMs).map {
+                it.copy(id = UUID.randomUUID().toString(), isChecked = false)
+            }
+        } else {
+            emptyList()
+        }
+        return createNote(
+            type = tpl.type,
+            initialTitle = tpl.title,
+            initialBody = tpl.body,
+            initialColor = NoteColor.fromKey(tpl.colorKey),
+            initialChecklistItems = items,
+            nowMs = nowMs
+        )
+    }
+
+    suspend fun deleteCustomTemplate(templateId: String) {
+        dao.deleteCustomTemplate(templateId)
+    }
+
+    // ---- Multi-Select Batch Operations & Merge ----
+
+    suspend fun batchSetPinned(noteIds: Collection<String>, pinned: Boolean, nowMs: Long = clock()) {
+        if (noteIds.isEmpty()) return
+        database.withTransaction {
+            for (id in noteIds) {
+                val existing = dao.getRawNoteById(id) ?: continue
+                if (existing.deleted || existing.isTrashed) continue
+                dao.upsertNote(
+                    existing.copy(
+                        isPinned = pinned,
+                        isArchived = if (pinned) false else existing.isArchived,
+                        updatedAtMs = nowMs
+                    )
+                )
+            }
+        }
         notifyLocalMutation()
-        return dao.getNoteById(noteId)
+    }
+
+    suspend fun batchSetColor(noteIds: Collection<String>, color: NoteColor, nowMs: Long = clock()) {
+        if (noteIds.isEmpty()) return
+        database.withTransaction {
+            for (id in noteIds) {
+                val existing = dao.getRawNoteById(id) ?: continue
+                if (existing.deleted || existing.isTrashed) continue
+                dao.upsertNote(existing.copy(colorKey = color.key, updatedAtMs = nowMs))
+            }
+        }
+        notifyLocalMutation()
+    }
+
+    suspend fun batchAddLabel(noteIds: Collection<String>, labelId: String, nowMs: Long = clock()) {
+        if (noteIds.isEmpty()) return
+        database.withTransaction {
+            for (id in noteIds) {
+                val existing = dao.getRawNoteById(id) ?: continue
+                if (existing.deleted) continue
+                dao.insertCrossRef(NoteLabelCrossRef(noteId = id, labelId = labelId))
+                dao.upsertNote(existing.copy(updatedAtMs = nowMs))
+                reindexNoteFts(id)
+            }
+        }
+        notifyLocalMutation()
+    }
+
+    suspend fun batchSetArchived(noteIds: Collection<String>, archived: Boolean, nowMs: Long = clock()) {
+        if (noteIds.isEmpty()) return
+        database.withTransaction {
+            for (id in noteIds) {
+                val existing = dao.getRawNoteById(id) ?: continue
+                if (existing.deleted || existing.isTrashed) continue
+                dao.upsertNote(
+                    existing.copy(
+                        isArchived = archived,
+                        isPinned = if (archived) false else existing.isPinned,
+                        reminderAtMs = if (archived) null else existing.reminderAtMs,
+                        reminderRepeat = if (archived) ReminderRepeat.NONE else existing.reminderRepeat,
+                        isPinnedToShade = if (archived) false else existing.isPinnedToShade,
+                        updatedAtMs = nowMs
+                    )
+                )
+            }
+        }
+        notifyLocalMutation()
+    }
+
+    suspend fun batchMoveToTrash(noteIds: Collection<String>, nowMs: Long = clock()): List<NoteEntity> {
+        if (noteIds.isEmpty()) return emptyList()
+        val moved = mutableListOf<NoteEntity>()
+        database.withTransaction {
+            for (id in noteIds) {
+                val existing = dao.getRawNoteById(id) ?: continue
+                if (existing.deleted || existing.isTrashed) continue
+                moved.add(existing)
+                dao.upsertNote(
+                    existing.copy(
+                        isTrashed = true,
+                        trashedAtMs = nowMs,
+                        isPinned = false,
+                        isArchived = false,
+                        reminderAtMs = null,
+                        reminderRepeat = ReminderRepeat.NONE,
+                        isPinnedToShade = false,
+                        updatedAtMs = nowMs
+                    )
+                )
+            }
+        }
+        if (moved.isNotEmpty()) notifyLocalMutation()
+        return moved
+    }
+
+    /**
+     * Merges 2+ unlocked notes into one combined note (preserving titles, bodies, checklists, and
+     * labels) and moves the original notes to Trash so the operation is safe and reversible.
+     */
+    suspend fun mergeNotes(noteIds: List<String>, nowMs: Long = clock()): NoteEntity? {
+        if (noteIds.size < 2) return null
+        var created: NoteEntity? = null
+        database.withTransaction {
+            val entries = noteIds.mapNotNull { dao.getNoteById(it) }
+                .filter { !it.note.deleted && !it.note.isTrashed && !it.note.isLocked }
+            if (entries.size < 2) return@withTransaction
+
+            val allChecklists = entries.all { it.note.type == NoteType.CHECKLIST }
+            val mergedTitle = entries.map { it.note.title.trim() }.filter { it.isNotEmpty() }.joinToString(" + ")
+            val mergedLabelIds = entries.flatMap { it.activeLabels.map { l -> l.id } }.distinct()
+            val mergedColor = entries.first().note.colorKey
+            val mergedPinned = entries.any { it.note.isPinned }
+            val newId = UUID.randomUUID().toString()
+
+            val mergedNote: NoteEntity
+            val mergedItems: List<ChecklistItemEntity>
+            if (allChecklists) {
+                mergedNote = NoteEntity(
+                    id = newId,
+                    title = mergedTitle,
+                    body = "",
+                    type = NoteType.CHECKLIST,
+                    colorKey = mergedColor,
+                    isPinned = mergedPinned,
+                    createdAtMs = nowMs,
+                    updatedAtMs = nowMs
+                )
+                mergedItems = ChecklistOrdering.reindexGrouped(
+                    entries.flatMap { it.orderedChecklistItems }.map { item ->
+                        item.copy(id = UUID.randomUUID().toString(), noteId = newId, updatedAtMs = nowMs)
+                    }
+                )
+            } else {
+                val combinedBody = entries.joinToString("\n\n---\n\n") { entry ->
+                    buildString {
+                        if (entry.note.title.isNotBlank()) {
+                            append("## ").append(entry.note.title.trim()).append('\n')
+                        }
+                        if (entry.note.type == NoteType.CHECKLIST) {
+                            append(ChecklistOrdering.checklistItemsToBody(entry.orderedChecklistItems))
+                        } else {
+                            append(entry.note.body.trim())
+                        }
+                    }.trim()
+                }
+                mergedNote = NoteEntity(
+                    id = newId,
+                    title = mergedTitle,
+                    body = combinedBody,
+                    type = NoteType.TEXT,
+                    colorKey = mergedColor,
+                    isPinned = mergedPinned,
+                    createdAtMs = nowMs,
+                    updatedAtMs = nowMs
+                )
+                mergedItems = emptyList()
+            }
+
+            dao.upsertNote(mergedNote)
+            if (mergedItems.isNotEmpty()) {
+                dao.replaceChecklistItems(newId, mergedItems)
+            }
+            if (mergedLabelIds.isNotEmpty()) {
+                dao.replaceNoteLabels(newId, mergedLabelIds)
+            }
+            reindexNoteFts(newId)
+
+            // Move source notes to Trash
+            entries.forEach { src ->
+                dao.upsertNote(
+                    src.note.copy(
+                        isTrashed = true,
+                        trashedAtMs = nowMs,
+                        isPinned = false,
+                        isArchived = false,
+                        reminderAtMs = null,
+                        reminderRepeat = ReminderRepeat.NONE,
+                        isPinnedToShade = false,
+                        updatedAtMs = nowMs
+                    )
+                )
+            }
+            created = mergedNote
+        }
+        if (created != null) notifyLocalMutation()
+        return created
     }
 
     suspend fun deleteEmptyNoteIfUnused(noteId: String): Boolean {
         val full = dao.getNoteById(noteId) ?: return false
         if (full.isEffectivelyEmpty() && !full.note.isTrashed && !full.note.isArchived) {
+            dao.deleteFtsEntry(noteId)
             dao.hardDeleteNote(noteId)
             notifySurfaceRefresh()
             return true
@@ -460,6 +896,7 @@ class SahlNotesRepository(
             if (note.deleted || note.isTrashed) return@withTransaction
             dao.upsertAttachment(attachment)
             dao.upsertNote(note.copy(updatedAtMs = nowMs))
+            reindexNoteFts(attachment.noteId)
         }
         notifyLocalMutation()
     }
@@ -472,6 +909,22 @@ class SahlNotesRepository(
         database.withTransaction {
             val existing = dao.getAttachmentById(attachmentId) ?: return@withTransaction
             dao.upsertAttachment(existing.copy(transcript = transcript.trim(), updatedAtMs = nowMs))
+            dao.getRawNoteById(existing.noteId)?.let { note ->
+                dao.upsertNote(note.copy(updatedAtMs = nowMs))
+                reindexNoteFts(existing.noteId)
+            }
+        }
+        notifyLocalMutation()
+    }
+
+    suspend fun updateAttachmentMarkers(
+        attachmentId: String,
+        markersJson: String,
+        nowMs: Long = clock()
+    ) {
+        database.withTransaction {
+            val existing = dao.getAttachmentById(attachmentId) ?: return@withTransaction
+            dao.upsertAttachment(existing.copy(markersJson = markersJson, updatedAtMs = nowMs))
             dao.getRawNoteById(existing.noteId)?.let { note ->
                 dao.upsertNote(note.copy(updatedAtMs = nowMs))
             }
@@ -487,6 +940,7 @@ class SahlNotesRepository(
             dao.deleteAttachmentById(attachmentId)
             dao.getRawNoteById(existing.noteId)?.let { note ->
                 dao.upsertNote(note.copy(updatedAtMs = nowMs))
+                reindexNoteFts(existing.noteId)
             }
         }
         removed?.let {
@@ -559,6 +1013,8 @@ class SahlNotesRepository(
             dao.deleteChecklistItemsForNote(noteId)
             dao.deleteCrossRefsForNote(noteId)
             dao.deleteRevisionsForNote(noteId)
+            dao.deleteFtsEntry(noteId)
+            dao.deleteSyncConflictsForNote(noteId)
             dao.tombstoneNote(noteId, nowMs)
         }
         if (paths.isNotEmpty()) onDeleteMediaPaths(paths)
@@ -576,6 +1032,8 @@ class SahlNotesRepository(
                 dao.deleteChecklistItemsForNote(note.id)
                 dao.deleteCrossRefsForNote(note.id)
                 dao.deleteRevisionsForNote(note.id)
+                dao.deleteFtsEntry(note.id)
+                dao.deleteSyncConflictsForNote(note.id)
                 dao.tombstoneNote(note.id, nowMs)
                 count++
             }
@@ -597,6 +1055,8 @@ class SahlNotesRepository(
                     dao.deleteChecklistItemsForNote(note.id)
                     dao.deleteCrossRefsForNote(note.id)
                     dao.deleteRevisionsForNote(note.id)
+                    dao.deleteFtsEntry(note.id)
+                    dao.deleteSyncConflictsForNote(note.id)
                     dao.tombstoneNote(note.id, nowMs)
                     purged++
                 }
@@ -631,6 +1091,7 @@ class SahlNotesRepository(
         val duplicate = dao.findActiveLabelByName(name)
         if (duplicate != null && duplicate.id != labelId) return false
         dao.upsertLabel(existing.copy(name = name, updatedAtMs = nowMs))
+        rebuildFullFtsIndex()
         notifyLocalMutation()
         return true
     }
@@ -640,6 +1101,7 @@ class SahlNotesRepository(
             dao.deleteCrossRefsForLabel(labelId)
             dao.tombstoneLabel(labelId, nowMs)
         }
+        rebuildFullFtsIndex()
         notifyLocalMutation()
     }
 
@@ -658,6 +1120,7 @@ class SahlNotesRepository(
                 dao.deleteCrossRef(noteId = noteId, labelId = labelId)
             }
             dao.upsertNote(note.copy(updatedAtMs = nowMs))
+            reindexNoteFts(noteId)
         }
         notifyLocalMutation()
     }
@@ -668,13 +1131,15 @@ class SahlNotesRepository(
         val attachments = dao.getAllAttachmentsRaw()
         val labels = dao.getAllLabelsRaw()
         val crossRefs = dao.getAllCrossRefsRaw()
+        val customTemplates = dao.getCustomTemplates()
         val payload = BackupPayload(
             exportedAtMs = nowMs,
             notes = notes,
             checklistItems = checklistItems,
             labels = labels,
             noteLabels = crossRefs,
-            attachments = attachments
+            attachments = attachments,
+            customTemplates = customTemplates
         )
         return BackupExportResult(
             json = BackupSerializer.toJson(payload),
@@ -707,9 +1172,10 @@ class SahlNotesRepository(
             for (note in payload.notes) {
                 val current = existingNotes[note.id]
                 if (current == null || note.updatedAtMs >= current.updatedAtMs) {
-                    dao.upsertNote(note)
-                    val items = checklistByNote[note.id].orEmpty()
-                    dao.replaceChecklistItems(note.id, ChecklistOrdering.reindexGrouped(items))
+                    val stored = VaultCrypto.encryptNoteForStorage(note)
+                    dao.upsertNote(stored)
+                    val items = ChecklistOrdering.reindexGrouped(checklistByNote[note.id].orEmpty())
+                    dao.replaceChecklistItems(note.id, VaultCrypto.encryptChecklistForStorage(stored.isLocked, items))
                     val noteAttachments = attachmentsByNote[note.id].orEmpty()
                     if (noteAttachments.isNotEmpty()) {
                         dao.replaceAttachments(note.id, noteAttachments)
@@ -719,8 +1185,13 @@ class SahlNotesRepository(
                         .map { it.labelId }
                         .filter { it in acceptedLabelIds }
                     dao.replaceNoteLabels(note.id, validLabelIds)
+                    reindexNoteFts(note.id)
                     if (!note.deleted) importedNotes++
                 }
+            }
+
+            if (payload.customTemplates.isNotEmpty()) {
+                dao.upsertCustomTemplates(payload.customTemplates)
             }
         }
         if (importedNotes > 0 || importedLabels > 0) {
@@ -812,6 +1283,7 @@ class SahlNotesRepository(
                 if (noteLabelIds.isNotEmpty()) {
                     dao.replaceNoteLabels(noteId, noteLabelIds)
                 }
+                reindexNoteFts(noteId)
                 imported++
             }
         }

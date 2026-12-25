@@ -36,6 +36,7 @@ object SahlNotif {
     const val QUICK_CREATE_NOTE = "note"
     const val QUICK_CREATE_CHECKLIST = "checklist"
     const val QUICK_CREATE_VOICE = "voice"
+    const val QUICK_CREATE_CAMERA_OCR = "camera_ocr"
     const val KEY_QUICK_NOTE_REPLY = "com.sahl.notes.key.QUICK_NOTE_REPLY"
     const val STICKY_QUICK_ADD_ID = 59_999
 

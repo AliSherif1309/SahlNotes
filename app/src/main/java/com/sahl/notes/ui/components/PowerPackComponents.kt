@@ -31,9 +31,14 @@ import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Luggage
+import androidx.compose.material.icons.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Send
@@ -72,8 +77,11 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sahl.notes.R
+import com.sahl.notes.data.CustomTemplateEntity
+import com.sahl.notes.data.NoteColor
 import com.sahl.notes.data.NoteRevisionEntity
 import com.sahl.notes.data.NoteType
+import com.sahl.notes.data.NoteWithDetails
 import com.sahl.notes.domain.ChecklistProgress
 import com.sahl.notes.domain.InlineSpan
 import com.sahl.notes.domain.MarkdownBlock
@@ -227,7 +235,10 @@ fun ChecklistSmartHeader(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TemplatesPickerSheet(
+    customTemplates: List<CustomTemplateEntity> = emptyList(),
     onSelectTemplate: (TemplateId) -> Unit,
+    onSelectCustomTemplate: (String) -> Unit = {},
+    onDeleteCustomTemplate: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -242,7 +253,8 @@ fun TemplatesPickerSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .navigationBarsPadding()
-                .padding(bottom = 24.dp),
+                .padding(bottom = 24.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
@@ -269,6 +281,95 @@ fun TemplatesPickerSheet(
                         tint = TextSecondary
                     )
                 }
+            }
+
+            if (customTemplates.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.templates_custom_section),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = GoldAccent
+                )
+                customTemplates.forEach { tpl ->
+                    val tplColor = NoteColor.fromKey(tpl.colorKey)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = tplColor.surfaceColor(),
+                        border = BorderStroke(1.dp, tplColor.borderColor()),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                onDismiss()
+                                onSelectCustomTemplate(tpl.id)
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = EmeraldSoft,
+                                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.NoteAdd,
+                                        contentDescription = null,
+                                        tint = GoldAccent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = tpl.title,
+                                    style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Content),
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val subtitle = if (tpl.type == NoteType.CHECKLIST) {
+                                    val count = NoteRevisionHelper.decodeChecklistItems("", tpl.checklistJson).size
+                                    stringResource(R.string.version_snapshot_checklist_count, count)
+                                } else {
+                                    RichNoteParser.stripMarkdownForPreview(tpl.body).lines().firstOrNull().orEmpty()
+                                }
+                                if (subtitle.isNotBlank()) {
+                                    Text(
+                                        text = subtitle,
+                                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                                        color = TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { onDeleteCustomTemplate(tpl.id) },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = stringResource(R.string.template_delete),
+                                    tint = TextMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = stringResource(R.string.templates_builtin_section),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSecondary
+                )
             }
 
             NoteTemplates.all.forEach { spec ->
@@ -562,9 +663,11 @@ private const val TAG_WIKI = "wiki"
 @Composable
 fun MarkdownPreviewView(
     body: String,
+    showSendToSahlTasks: Boolean = false,
     onOpenUrl: (String) -> Unit,
     onClickHashtag: (String) -> Unit,
     onClickWikiLink: (String) -> Unit,
+    onSendTaskLineToSahlTasks: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val blocks = remember(body) { RichNoteParser.parseBlocks(body) }
@@ -673,6 +776,50 @@ fun MarkdownPreviewView(
                             onClickWikiLink = onClickWikiLink,
                             modifier = Modifier.weight(1f)
                         )
+                        if (showSendToSahlTasks && !block.checked) {
+                            IconButton(
+                                onClick = { onSendTaskLineToSahlTasks(block.text) },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Send,
+                                    contentDescription = stringResource(R.string.send_item_to_sahl_tasks),
+                                    tint = MintConfirm,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                is MarkdownBlock.Quote -> {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = EmeraldSoft.copy(alpha = 0.65f),
+                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.38f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .heightIn(min = 20.dp)
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(GoldAccent)
+                            )
+                            RichInlineText(
+                                text = block.text,
+                                baseColor = TextSecondary,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(fontStyle = FontStyle.Italic),
+                                onOpenUrl = onOpenUrl,
+                                onClickHashtag = onClickHashtag,
+                                onClickWikiLink = onClickWikiLink,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
 
@@ -702,7 +849,14 @@ private fun RichInlineText(
     onClickWikiLink: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val annotated = remember(text) { buildRichAnnotatedString(text) }
+    val boldColor = TextPrimary
+    val mutedColor = TextMuted
+    val mintColor = MintConfirm
+    val chipColor = EmeraldChip
+    val goldColor = GoldAccent
+    val annotated = remember(text, boldColor, mutedColor, mintColor, chipColor, goldColor) {
+        buildRichAnnotatedString(text, boldColor, mutedColor, mintColor, chipColor, goldColor)
+    }
     ClickableText(
         text = annotated,
         style = textStyle.copy(
@@ -721,14 +875,21 @@ private fun RichInlineText(
     )
 }
 
-private fun buildRichAnnotatedString(raw: String): AnnotatedString = buildAnnotatedString {
+private fun buildRichAnnotatedString(
+    raw: String,
+    boldColor: Color,
+    mutedColor: Color,
+    mintColor: Color,
+    chipColor: Color,
+    goldColor: Color
+): AnnotatedString = buildAnnotatedString {
     RichNoteParser.parseInline(raw).forEach { span ->
         when (span) {
             is InlineSpan.Plain -> append(span.text)
             is InlineSpan.Bold -> {
                 val start = length
                 append(span.text)
-                addStyle(SpanStyle(fontWeight = FontWeight.Bold, color = TextPrimary), start, length)
+                addStyle(SpanStyle(fontWeight = FontWeight.Bold, color = boldColor), start, length)
             }
             is InlineSpan.Italic -> {
                 val start = length
@@ -738,7 +899,7 @@ private fun buildRichAnnotatedString(raw: String): AnnotatedString = buildAnnota
             is InlineSpan.Strike -> {
                 val start = length
                 append(span.text)
-                addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough, color = TextMuted), start, length)
+                addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough, color = mutedColor), start, length)
             }
             is InlineSpan.Code -> {
                 val start = length
@@ -746,8 +907,8 @@ private fun buildRichAnnotatedString(raw: String): AnnotatedString = buildAnnota
                 addStyle(
                     SpanStyle(
                         fontFamily = FontFamily.Monospace,
-                        color = MintConfirm,
-                        background = EmeraldChip
+                        color = mintColor,
+                        background = chipColor
                     ),
                     start,
                     length
@@ -758,7 +919,7 @@ private fun buildRichAnnotatedString(raw: String): AnnotatedString = buildAnnota
                 append(span.displayText)
                 addStyle(
                     SpanStyle(
-                        color = GoldAccent,
+                        color = goldColor,
                         fontWeight = FontWeight.SemiBold
                     ),
                     start,
@@ -771,7 +932,7 @@ private fun buildRichAnnotatedString(raw: String): AnnotatedString = buildAnnota
                 append(span.targetTitle)
                 addStyle(
                     SpanStyle(
-                        color = MintConfirm,
+                        color = mintColor,
                         fontWeight = FontWeight.SemiBold,
                         textDecoration = TextDecoration.Underline
                     ),
@@ -785,13 +946,110 @@ private fun buildRichAnnotatedString(raw: String): AnnotatedString = buildAnnota
                 append(span.displayText)
                 addStyle(
                     SpanStyle(
-                        color = MintConfirm,
+                        color = mintColor,
                         textDecoration = TextDecoration.Underline
                     ),
                     start,
                     length
                 )
                 addStringAnnotation(TAG_URL, span.url, start, length)
+            }
+        }
+    }
+}
+
+/**
+ * Collapsible automatic Backlinks ("Linked from (N)") footer inside NoteEditorScreen.
+ */
+@Composable
+fun BacklinksFooterCard(
+    backlinks: List<NoteWithDetails>,
+    onOpenNote: (NoteWithDetails) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (backlinks.isEmpty()) return
+    var expanded by remember { mutableStateOf(false) }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = EmeraldSurfaceElevated,
+        border = BorderStroke(1.dp, EmeraldBorder),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Link,
+                    contentDescription = null,
+                    tint = MintConfirm,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = stringResource(R.string.backlinks_header_fmt, backlinks.size),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = TextPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = TextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    HorizontalDivider(color = EmeraldBorder.copy(alpha = 0.6f))
+                    backlinks.forEach { entry ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = EmeraldSurface,
+                            border = BorderStroke(1.dp, EmeraldBorder.copy(alpha = 0.8f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onOpenNote(entry) }
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = entry.note.title.ifBlank { stringResource(R.string.untitled_note) },
+                                    style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Content),
+                                    color = GoldAccent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val preview = remember(entry.note.body) {
+                                    RichNoteParser.stripMarkdownForPreview(entry.note.body)
+                                }
+                                if (preview.isNotBlank()) {
+                                    Text(
+                                        text = preview,
+                                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                                        color = TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

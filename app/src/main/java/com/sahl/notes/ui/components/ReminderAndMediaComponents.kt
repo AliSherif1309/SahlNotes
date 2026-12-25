@@ -5,8 +5,21 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import com.sahl.notes.domain.VoiceMarkerCodec
+import com.sahl.notes.domain.VoiceTimestampMarker
+import com.sahl.notes.ui.theme.GoldButtonFill
+import com.sahl.notes.ui.theme.GoldButtonInk
+import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.sin
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -105,6 +118,7 @@ import com.sahl.notes.ui.theme.DangerRed
 import com.sahl.notes.ui.theme.EmeraldBackground
 import com.sahl.notes.ui.theme.EmeraldBorder
 import com.sahl.notes.ui.theme.EmeraldChip
+import com.sahl.notes.ui.theme.EmeraldSoft
 import com.sahl.notes.ui.theme.EmeraldSurface
 import com.sahl.notes.ui.theme.EmeraldSurfaceElevated
 import com.sahl.notes.ui.theme.GoldAccent
@@ -559,6 +573,7 @@ fun ReminderPickerSheet(
 fun ImageAttachSourceSheet(
     onTakePhoto: () -> Unit,
     onPickGallery: () -> Unit,
+    onScanDocument: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -583,7 +598,7 @@ fun ImageAttachSourceSheet(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -598,7 +613,7 @@ fun ImageAttachSourceSheet(
                         }
                 ) {
                     Column(
-                        modifier = Modifier.padding(vertical = 18.dp, horizontal = 12.dp),
+                        modifier = Modifier.padding(vertical = 16.dp, horizontal = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -606,12 +621,14 @@ fun ImageAttachSourceSheet(
                             imageVector = Icons.Rounded.PhotoCamera,
                             contentDescription = null,
                             tint = GoldAccent,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(26.dp)
                         )
                         Text(
                             text = stringResource(R.string.image_take_photo),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = TextPrimary
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -628,7 +645,7 @@ fun ImageAttachSourceSheet(
                         }
                 ) {
                     Column(
-                        modifier = Modifier.padding(vertical = 18.dp, horizontal = 12.dp),
+                        modifier = Modifier.padding(vertical = 16.dp, horizontal = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -636,13 +653,49 @@ fun ImageAttachSourceSheet(
                             imageVector = Icons.Rounded.PhotoLibrary,
                             contentDescription = null,
                             tint = MintConfirm,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(26.dp)
                         )
                         Text(
                             text = stringResource(R.string.image_pick_gallery),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = TextPrimary
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+                    }
+                }
+                if (onScanDocument != null) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = EmeraldSoft,
+                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                onDismiss()
+                                onScanDocument()
+                            }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 16.dp, horizontal = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DocumentScanner,
+                                contentDescription = null,
+                                tint = GoldAccent,
+                                modifier = Modifier.size(26.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.image_scan_document),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -688,6 +741,7 @@ fun FullScreenImageViewer(
     canDelete: Boolean,
     isExtracting: Boolean = false,
     onExtractText: (() -> Unit)? = null,
+    onAnnotate: (() -> Unit)? = null,
     onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -772,10 +826,41 @@ fun FullScreenImageViewer(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (onAnnotate != null) {
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = EmeraldSurface.copy(alpha = 0.9f),
+                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(22.dp))
+                                .clickable {
+                                    onDismiss()
+                                    onAnnotate()
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Brush,
+                                    contentDescription = null,
+                                    tint = GoldAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.sketch_annotate_photo),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = TextPrimary
+                                )
+                            }
+                        }
+                    }
                     if (onExtractText != null) {
                         Surface(
                             shape = RoundedCornerShape(22.dp),
-                            color = GoldAccent,
+                            color = GoldButtonFill,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(22.dp))
                                 .clickable(enabled = !isExtracting) { onExtractText() }
@@ -787,7 +872,7 @@ fun FullScreenImageViewer(
                             ) {
                                 if (isExtracting) {
                                     CircularProgressIndicator(
-                                        color = EmeraldBackground,
+                                        color = GoldButtonInk,
                                         strokeWidth = 2.dp,
                                         modifier = Modifier.size(16.dp)
                                     )
@@ -795,7 +880,7 @@ fun FullScreenImageViewer(
                                     Icon(
                                         imageVector = Icons.Rounded.DocumentScanner,
                                         contentDescription = null,
-                                        tint = EmeraldBackground,
+                                        tint = GoldButtonInk,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -804,7 +889,7 @@ fun FullScreenImageViewer(
                                         if (isExtracting) R.string.ocr_extracting else R.string.ocr_extract_text
                                     ),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = EmeraldBackground
+                                    color = GoldButtonInk
                                 )
                             }
                         }
@@ -834,12 +919,14 @@ fun FullScreenImageViewer(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VoiceNotePlayerBar(
     attachment: NoteAttachmentEntity,
     compact: Boolean,
     readOnly: Boolean = false,
     onTranscribe: (() -> Unit)? = null,
+    onUpdateMarkers: ((String) -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -851,6 +938,14 @@ fun VoiceNotePlayerBar(
         .coerceAtLeast(1L)
     val positionMs = if (isActive) playback.positionMs.coerceIn(0L, durationMs) else 0L
     val progress = (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    val markers = remember(attachment.markersJson) { VoiceMarkerCodec.decode(attachment.markersJson) }
+    val waveHeights = remember(attachment.id) {
+        val seed = attachment.id.hashCode()
+        List(32) { i ->
+            val v = abs(sin((seed * 0.013 + i * 0.72))).toFloat()
+            (0.22f + v * 0.78f).coerceIn(0.2f, 1f)
+        }
+    }
 
     if (compact) {
         Surface(
@@ -870,14 +965,14 @@ fun VoiceNotePlayerBar(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(if (isPlaying) MintConfirm else GoldAccent)
+                        .background(if (isPlaying) MintConfirm else GoldButtonFill)
                         .clickable { VoicePlayerController.togglePlayPause(context, attachment) },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = stringResource(if (isPlaying) R.string.voice_pause else R.string.voice_play),
-                        tint = EmeraldBackground,
+                        tint = if (isPlaying) Color.White else GoldButtonInk,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -907,6 +1002,10 @@ fun VoiceNotePlayerBar(
             }
         }
     } else {
+        val activeBarColor = MintConfirm
+        val inactiveBarColor = EmeraldBorder
+        val markerDotColor = GoldButtonFill
+
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = EmeraldBackground.copy(alpha = 0.58f),
@@ -915,59 +1014,128 @@ fun VoiceNotePlayerBar(
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(if (isPlaying) MintConfirm else GoldAccent)
+                            .background(if (isPlaying) MintConfirm else GoldButtonFill)
                             .clickable { VoicePlayerController.togglePlayPause(context, attachment) },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = stringResource(if (isPlaying) R.string.voice_pause else R.string.voice_play),
-                            tint = EmeraldBackground,
+                            tint = if (isPlaying) Color.White else GoldButtonInk,
                             modifier = Modifier.size(22.dp)
                         )
                     }
 
-                    Column(modifier = Modifier.weight(1f)) {
-                        Slider(
-                            value = progress,
-                            onValueChange = { frac ->
-                                if (isActive) {
-                                    VoicePlayerController.seekTo(attachment.id, (frac * durationMs).toLong())
-                                }
-                            },
-                            colors = SliderDefaults.colors(
-                                thumbColor = MintConfirm,
-                                activeTrackColor = MintConfirm,
-                                inactiveTrackColor = EmeraldChip
-                            ),
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        // Custom interactive Canvas waveform scrub bar (zero stock SeekBar)
+                        Canvas(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(26.dp)
-                        )
+                                .height(30.dp)
+                                .pointerInput(attachment.id, durationMs, isActive) {
+                                    detectTapGestures { pos ->
+                                        val frac = (pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                        val targetMs = (frac * durationMs).toLong()
+                                        VoicePlayerController.seekToOrPlay(context, attachment, targetMs)
+                                    }
+                                }
+                                .pointerInput(attachment.id, durationMs, isActive) {
+                                    detectHorizontalDragGestures { change, _ ->
+                                        change.consume()
+                                        val frac = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                        val targetMs = (frac * durationMs).toLong()
+                                        if (isActive) {
+                                            VoicePlayerController.seekTo(attachment.id, targetMs)
+                                        }
+                                    }
+                                }
+                        ) {
+                            val count = waveHeights.size
+                            val gap = 3.dp.toPx()
+                            val barW = ((size.width - gap * (count - 1)) / count).coerceAtLeast(2.dp.toPx())
+                            waveHeights.forEachIndexed { idx, amp ->
+                                val barFrac = (idx + 0.5f) / count.toFloat()
+                                val barH = (size.height * amp).coerceAtLeast(4.dp.toPx())
+                                val x = idx * (barW + gap)
+                                val top = (size.height - barH) / 2f
+                                drawRoundRect(
+                                    color = if (barFrac <= progress) activeBarColor else inactiveBarColor,
+                                    topLeft = Offset(x, top),
+                                    size = Size(barW, barH),
+                                    cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                                )
+                            }
+                            // Draw gold marker dots on waveform
+                            markers.forEach { m ->
+                                val mFrac = (m.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                                drawCircle(
+                                    color = markerDotColor,
+                                    radius = 3.5.dp.toPx(),
+                                    center = Offset(mFrac * size.width, size.height - 3.dp.toPx())
+                                )
+                            }
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = VoicePlayerController.formatDuration(positionMs),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextMuted
-                            )
-                            Text(
-                                text = VoicePlayerController.formatDuration(durationMs),
+                                text = "${VoicePlayerController.formatDuration(positionMs)} / ${VoicePlayerController.formatDuration(durationMs)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSecondary
+                            )
+
+                            // Playback speed pill (1x / 1.5x / 2x)
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = EmeraldSoft,
+                                border = BorderStroke(1.dp, EmeraldBorder),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { VoicePlayerController.cycleSpeed() }
+                            ) {
+                                Text(
+                                    text = VoicePlayerController.formatSpeed(playback.speed),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = GoldAccent,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (!readOnly && onUpdateMarkers != null) {
+                        IconButton(
+                            onClick = {
+                                val next = markers + VoiceTimestampMarker(
+                                    id = UUID.randomUUID().toString(),
+                                    positionMs = positionMs
+                                )
+                                onUpdateMarkers(VoiceMarkerCodec.encode(next))
+                            },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.BookmarkAdd,
+                                contentDescription = stringResource(R.string.voice_add_marker),
+                                tint = MintConfirm,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -975,13 +1143,13 @@ fun VoiceNotePlayerBar(
                     if (!readOnly && onTranscribe != null) {
                         IconButton(
                             onClick = onTranscribe,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Mic,
                                 contentDescription = stringResource(R.string.voice_transcribe),
                                 tint = GoldAccent,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
@@ -989,14 +1157,60 @@ fun VoiceNotePlayerBar(
                     if (!readOnly && onDelete != null) {
                         IconButton(
                             onClick = onDelete,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Delete,
                                 contentDescription = stringResource(R.string.delete_attachment),
                                 tint = DangerRed,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(18.dp)
                             )
+                        }
+                    }
+                }
+
+                // Timestamp marker jump pills
+                if (markers.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        markers.forEach { marker ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = EmeraldSoft,
+                                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        VoicePlayerController.seekToOrPlay(context, attachment, marker.positionMs)
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = VoicePlayerController.formatDuration(marker.positionMs),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = GoldAccent
+                                    )
+                                    if (!readOnly && onUpdateMarkers != null) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.remove_item),
+                                            tint = TextMuted,
+                                            modifier = Modifier
+                                                .size(12.dp)
+                                                .clickable {
+                                                    val remaining = markers.filterNot { it.id == marker.id }
+                                                    onUpdateMarkers(VoiceMarkerCodec.encode(remaining))
+                                                }
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

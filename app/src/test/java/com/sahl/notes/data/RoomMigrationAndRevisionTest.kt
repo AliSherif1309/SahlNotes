@@ -151,10 +151,14 @@ class RoomMigrationAndRevisionTest {
         v2Helper.writableDatabase.close()
         v2Helper.close()
 
-        // Open with Room v3 + MIGRATION_2_3 (Room verifies exact schema match on open!)
+        // Open with Room v4 + MIGRATION_2_3 + MIGRATION_3_4 (Room verifies exact schema match on open!)
         val migratedDb = Room.databaseBuilder(context, SahlNotesDatabase::class.java, dbName)
             .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
-            .addMigrations(SahlNotesDatabase.MIGRATION_1_2, SahlNotesDatabase.MIGRATION_2_3)
+            .addMigrations(
+                SahlNotesDatabase.MIGRATION_1_2,
+                SahlNotesDatabase.MIGRATION_2_3,
+                SahlNotesDatabase.MIGRATION_3_4
+            )
             .allowMainThreadQueries()
             .setQueryExecutor { it.run() }
             .setTransactionExecutor { it.run() }
@@ -268,5 +272,47 @@ class RoomMigrationAndRevisionTest {
         assertEquals(NoteType.CHECKLIST, restored!!.note.type)
         assertEquals(listOf("Passport", "Charger"), restored.orderedChecklistItems.map { it.text })
         assertEquals(listOf(false, true), restored.orderedChecklistItems.map { it.isChecked })
+    }
+
+    @Test
+    fun ftsSearchOcrIndexCustomTemplatesMergeAndConflictResolutionWorkEndToEnd() = runTest {
+        val n1 = repo.createNote(type = NoteType.TEXT, initialTitle = "Receipt", initialBody = "Electronics store", nowMs = 1000L)
+        repo.appendNoteOcrIndex(n1.id, "Warranty serial W-9090", nowMs = 1500L)
+
+        // Room FTS4 search finds OCR-indexed text immediately
+        val ftsHits = repo.searchNoteIdsFts("warranty")
+        assertNotNull(ftsHits)
+        assertTrue(n1.id in ftsHits!!)
+
+        // Custom template save & instantiate
+        val tpl = repo.saveNoteAsCustomTemplate(n1.id, customTitle = "Warranty Receipt Template", nowMs = 2000L)
+        assertNotNull(tpl)
+        val fromTpl = repo.createNoteFromCustomTemplate(tpl!!.id, nowMs = 2500L)
+        assertNotNull(fromTpl)
+        assertEquals("Warranty Receipt Template", fromTpl!!.title)
+
+        // Multi-note merge combines notes and moves sources to trash
+        val merged = repo.mergeNotes(listOf(n1.id, fromTpl.id), nowMs = 3000L)
+        assertNotNull(merged)
+        assertTrue(repo.getNoteById(n1.id)!!.note.isTrashed)
+        assertTrue(repo.getNoteById(fromTpl.id)!!.note.isTrashed)
+
+        // Conflict resolution Keep Both creates a conflict copy and clears conflict row
+        val conflict = SyncConflictEntity(
+            id = "c1",
+            noteId = merged!!.id,
+            source = "folder",
+            localTitle = merged.title,
+            localBody = "Local body",
+            remoteTitle = "Remote Title",
+            remoteBody = "Remote body",
+            localUpdatedAtMs = 4000L,
+            remoteUpdatedAtMs = 4500L
+        )
+        repo.recordSyncConflicts(listOf(conflict))
+        assertEquals(1, db.dao().getSyncConflicts().size)
+        val copy = repo.resolveConflictKeepBoth("c1", nowMs = 5000L)
+        assertNotNull(copy)
+        assertTrue(db.dao().getSyncConflicts().isEmpty())
     }
 }

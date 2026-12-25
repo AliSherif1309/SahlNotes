@@ -163,6 +163,9 @@
         </button>
 
         <div class="sidebar-controls">
+          <button type="button" id="themeToggleBtn" class="control-chip" title="Theme">
+            <span id="themeToggleLabel">Dark</span>
+          </button>
           <button type="button" id="langToggleBtn" class="control-chip">
             <span data-i18n="switchLang">العربية</span>
           </button>
@@ -220,6 +223,10 @@
               </svg>
             </button>
           </div>
+
+          <button type="button" id="cmdPaletteBtn" class="pill-btn" title="Command Palette (Ctrl+K)">
+            <span aria-hidden="true">⌘K</span>
+          </button>
 
           <button type="button" id="layoutToggleBtn" class="pill-btn" title="Toggle grid / list">
             <span id="layoutIconSlot" aria-hidden="true"></span>
@@ -298,6 +305,7 @@
               </select>
             </div>
             <div class="qc-actions">
+              <button type="button" id="qcTemplatesBtn" class="btn-secondary btn-sm" data-i18n="templatesBtn">Templates</button>
               <button type="button" id="qcClearBtn" class="btn-secondary btn-sm" data-i18n="clear">Clear</button>
               <button type="submit" id="qcSaveBtn" class="btn-primary btn-sm" data-i18n="saveSticky">+ Save Note</button>
             </div>
@@ -375,6 +383,16 @@
 
       <div class="editor-scroll">
         <div id="editorBodyWrap">
+          <div id="editorFmtBar" class="editor-fmt-bar" role="toolbar" aria-label="Formatting">
+            <button type="button" class="fmt-btn" data-fmt="bold" title="Bold"><strong>B</strong></button>
+            <button type="button" class="fmt-btn" data-fmt="italic" title="Italic"><em>I</em></button>
+            <button type="button" class="fmt-btn" data-fmt="heading" title="Heading">H2</button>
+            <button type="button" class="fmt-btn" data-fmt="bullet" title="Bullet">•</button>
+            <button type="button" class="fmt-btn" data-fmt="checklist" title="Task">[ ]</button>
+            <button type="button" class="fmt-btn" data-fmt="quote" title="Quote">“”</button>
+            <button type="button" class="fmt-btn" data-fmt="code" title="Code">&lt;/&gt;</button>
+            <button type="button" class="fmt-btn" data-fmt="wikilink" title="Wiki Link">[[]]</button>
+          </div>
           <textarea
             id="editorBody"
             class="editor-body-input"
@@ -428,6 +446,12 @@
           </div>
         </div>
 
+        <!-- Automatic Backlinks ("Linked from") -->
+        <div id="editorBacklinksWrap" class="editor-meta-block hidden">
+          <span id="editorBacklinksTitle" class="meta-block-label">Linked from (0)</span>
+          <div id="editorBacklinksList" class="backlinks-list"></div>
+        </div>
+
         <!-- Labels Picker -->
         <div class="editor-meta-block">
           <span class="meta-block-label" data-i18n="navLabels">Labels</span>
@@ -449,7 +473,9 @@
         <div id="editorColorsBar" class="color-dots" role="radiogroup" aria-label="Note color"></div>
 
         <div class="editor-footer-actions">
+          <span id="editorWordStats" class="editor-stamp"></span>
           <span id="editorMetaStamp" class="editor-stamp"></span>
+          <button type="button" id="editorSaveTemplateBtn" class="chip-btn" data-i18n="saveAsTemplate">Save Template</button>
           <button type="button" id="editorConvertBtn" class="chip-btn"></button>
           <button type="button" id="editorCopyBtn" class="chip-btn" data-i18n="copy">Copy</button>
           <button type="button" id="editorArchiveBtn" class="chip-btn" data-i18n="archive">Archive</button>
@@ -516,6 +542,33 @@
         <button type="button" id="createLabelModalBtn" class="btn-primary btn-sm" data-i18n="createLabel">Create</button>
       </div>
       <div id="labelsModalList" class="labels-modal-list"></div>
+    </div>
+  </div>
+
+  <!-- Command Palette Modal (Cmd/Ctrl+K) -->
+  <div id="cmdPaletteModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Command palette">
+    <div id="cmdPaletteBackdrop" class="modal-backdrop"></div>
+    <div class="cmd-card">
+      <div class="cmd-input-row">
+        <input type="search" id="cmdPaletteInput" class="cmd-input" dir="auto" placeholder="Jump to note or run command… (Esc to close)" autocomplete="off" />
+      </div>
+      <div id="cmdPaletteResults" class="cmd-results"></div>
+    </div>
+  </div>
+
+  <!-- Templates Picker Modal -->
+  <div id="templatesModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Templates">
+    <div id="templatesBackdrop" class="modal-backdrop"></div>
+    <div class="labels-card">
+      <div class="labels-header">
+        <h2 data-i18n="templatesTitle">Templates</h2>
+        <button type="button" id="closeTemplatesModalBtn" class="icon-btn" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6L6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      <div id="templatesModalList" class="templates-modal-list"></div>
     </div>
   </div>
 

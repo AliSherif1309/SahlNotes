@@ -115,7 +115,7 @@ class ShareCaptureActivity : ComponentActivity() {
         val repository = (application as SahlNotesApp).repository
 
         setContent {
-            SahlNotesTheme {
+            SahlNotesTheme(themeMode = AppPrefs.getThemeMode(this)) {
                 val labels by repository.observeLabels().collectAsStateWithLifecycle(initialValue = emptyList())
                 val scope = rememberCoroutineScope()
 
