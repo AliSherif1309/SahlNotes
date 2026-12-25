@@ -3,27 +3,34 @@ package com.sahl.notes.ui
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.sahl.notes.BuildConfig
+import com.sahl.notes.R
 import com.sahl.notes.data.AppLanguage
 import com.sahl.notes.data.AppPrefs
+import com.sahl.notes.data.AppThemeMode
 import com.sahl.notes.data.AttachmentKind
 import com.sahl.notes.data.BackupExportResult
 import com.sahl.notes.data.BackupImportResult
+import com.sahl.notes.data.CardDensity
 import com.sahl.notes.data.ChecklistItemEntity
+import com.sahl.notes.data.CustomTemplateEntity
 import com.sahl.notes.data.LabelEntity
 import com.sahl.notes.data.NoteAttachmentEntity
 import com.sahl.notes.data.NoteColor
 import com.sahl.notes.data.NoteEntity
 import com.sahl.notes.data.NoteRevisionEntity
+import com.sahl.notes.data.NoteSortOrder
 import com.sahl.notes.data.NoteType
 import com.sahl.notes.data.NoteWithDetails
 import com.sahl.notes.data.ReminderRepeat
 import com.sahl.notes.data.SahlNotesRepository
+import com.sahl.notes.data.SyncConflictEntity
 import com.sahl.notes.data.Updater
 import com.sahl.notes.domain.ArabicSearchNormalizer
 import com.sahl.notes.domain.GoogleKeepImporter
@@ -31,14 +38,22 @@ import com.sahl.notes.domain.KeepImportSummary
 import com.sahl.notes.domain.NoteTemplates
 import com.sahl.notes.domain.RichNoteParser
 import com.sahl.notes.domain.TemplateId
+import com.sahl.notes.media.DocumentEnhanceMode
+import com.sahl.notes.media.DocumentScannerHelper
+import com.sahl.notes.media.ImageOcrHelper
 import com.sahl.notes.media.MediaStorage
+import com.sahl.notes.media.OcrResult
 import com.sahl.notes.media.VoicePlayerController
 import com.sahl.notes.notifications.ReminderScheduler
 import com.sahl.notes.notifications.SahlNotif
 import com.sahl.notes.sync.CloudSyncManager
 import com.sahl.notes.sync.CloudSyncStatus
+import com.sahl.notes.sync.FolderSyncManager
+import com.sahl.notes.sync.FolderSyncStatus
 import com.sahl.notes.widget.SahlNotesWidgetProvider
+import com.sahl.notes.widget.SahlSingleNoteWidgetProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +61,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -55,6 +72,26 @@ enum class NavDestination {
     NOTES,
     ARCHIVE,
     TRASH
+}
+
+enum class SmartFilterKind {
+    PINNED,
+    CHECKLISTS,
+    VOICE,
+    IMAGES,
+    REMINDERS,
+    LOCKED
+}
+
+/** Composable multi-filter state (combine Type + Color + Labels + Hashtag simultaneously). */
+data class NotesFilterState(
+    val smartFilters: Set<SmartFilterKind> = emptySet(),
+    val colorFilter: NoteColor? = null,
+    val labelIds: Set<String> = emptySet(),
+    val hashtag: String? = null
+) {
+    val isEmpty: Boolean
+        get() = smartFilters.isEmpty() && colorFilter == null && labelIds.isEmpty() && hashtag == null
 }
 
 sealed class NotesFilter {
@@ -74,7 +111,8 @@ sealed class ScreenRoute {
     data class Editor(
         val noteId: String,
         val isNewlyCreated: Boolean = false,
-        val autoStartVoice: Boolean = false
+        val autoStartVoice: Boolean = false,
+        val autoStartCameraOcr: Boolean = false
     ) : ScreenRoute()
     data object Labels : ScreenRoute()
     data object Settings : ScreenRoute()
@@ -109,30 +147,41 @@ sealed class UpdaterUiState {
 
 data class HomeUiState(
     val destination: NavDestination = NavDestination.NOTES,
-    val filter: NotesFilter = NotesFilter.All,
+    val filterState: NotesFilterState = NotesFilterState(),
     val searchQuery: String = "",
     val isGridView: Boolean = true,
+    val sortOrder: NoteSortOrder = NoteSortOrder.EDITED_DESC,
+    val cardDensity: CardDensity = CardDensity.COMFORTABLE,
+    val inlineQuickCaptureEnabled: Boolean = false,
     val gentleRemembranceEnabled: Boolean = true,
     val labels: List<LabelEntity> = emptyList(),
+    val customTemplates: List<CustomTemplateEntity> = emptyList(),
+    val syncConflicts: List<SyncConflictEntity> = emptyList(),
     val pinnedNotes: List<NoteWithDetails> = emptyList(),
     val otherNotes: List<NoteWithDetails> = emptyList(),
     val allDisplayedNotes: List<NoteWithDetails> = emptyList(),
     val totalActiveNoteCount: Int = 0
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class NotesViewModel(
     application: Application,
     private val repository: SahlNotesRepository,
-    private val cloudSyncManager: CloudSyncManager
+    private val cloudSyncManager: CloudSyncManager,
+    private val folderSyncManager: FolderSyncManager
 ) : AndroidViewModel(application) {
 
     private val _destination = MutableStateFlow(NavDestination.NOTES)
-    private val _filter = MutableStateFlow<NotesFilter>(NotesFilter.All)
+    private val _filterState = MutableStateFlow(NotesFilterState())
     private val _searchQuery = MutableStateFlow("")
     private val _isGridView = MutableStateFlow(AppPrefs.isGridView(application))
+    private val _sortOrder = MutableStateFlow(AppPrefs.getSortOrder(application))
+    private val _cardDensity = MutableStateFlow(AppPrefs.getCardDensity(application))
+    private val _inlineQuickCapture = MutableStateFlow(AppPrefs.isInlineQuickCaptureEnabled(application))
     private val _gentleRemembrance = MutableStateFlow(AppPrefs.isGentleRemembranceEnabled(application))
     private val _stickyQuickAdd = MutableStateFlow(AppPrefs.isStickyQuickAddEnabled(application))
     private val _language = MutableStateFlow(AppPrefs.getLanguage(application))
+    private val _themeMode = MutableStateFlow(AppPrefs.getThemeMode(application))
     private val _screen = MutableStateFlow<ScreenRoute>(ScreenRoute.Home)
     private val _updaterState = MutableStateFlow<UpdaterUiState>(UpdaterUiState.Idle)
     private val _snackbarEvents = Channel<SnackbarNotice>(Channel.BUFFERED)
@@ -140,44 +189,92 @@ class NotesViewModel(
 
     val screen: StateFlow<ScreenRoute> = _screen.asStateFlow()
     val language: StateFlow<AppLanguage> = _language.asStateFlow()
+    val themeMode: StateFlow<AppThemeMode> = _themeMode.asStateFlow()
     val gentleRemembranceEnabled: StateFlow<Boolean> = _gentleRemembrance.asStateFlow()
     val stickyQuickAddEnabled: StateFlow<Boolean> = _stickyQuickAdd.asStateFlow()
+    val inlineQuickCaptureEnabled: StateFlow<Boolean> = _inlineQuickCapture.asStateFlow()
     val cloudSyncStatus: StateFlow<CloudSyncStatus> = cloudSyncManager.status
+    val folderSyncStatus: StateFlow<FolderSyncStatus> = folderSyncManager.status
     val updaterState: StateFlow<UpdaterUiState> = _updaterState.asStateFlow()
     val snackbarEvents: Flow<SnackbarNotice> = _snackbarEvents.receiveAsFlow()
 
     val labels: StateFlow<List<LabelEntity>> = repository.observeLabels()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val customTemplates: StateFlow<List<CustomTemplateEntity>> = repository.observeCustomTemplates()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val syncConflicts: StateFlow<List<SyncConflictEntity>> = repository.observeSyncConflicts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val ftsMatchIds: StateFlow<Set<String>?> = _searchQuery
+        .mapLatest { q ->
+            if (q.isBlank()) null
+            else withContext(Dispatchers.IO) { repository.searchNoteIdsFts(q) }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
     private data class NavParams(
         val destination: NavDestination,
-        val filter: NotesFilter,
+        val filterState: NotesFilterState,
         val query: String,
+        val ftsIds: Set<String>?,
         val isGrid: Boolean,
+        val sortOrder: NoteSortOrder,
+        val cardDensity: CardDensity,
+        val inlineQuickCapture: Boolean,
         val gentleRemembrance: Boolean
     )
 
+    private val viewPrefsFlow = combine(
+        _isGridView,
+        _sortOrder,
+        _cardDensity,
+        _inlineQuickCapture,
+        _gentleRemembrance
+    ) { isGrid, sort, density, inlineQc, gentle ->
+        listOf(isGrid, sort, density, inlineQc, gentle)
+    }
+
     private val navParamsFlow = combine(
         _destination,
-        _filter,
+        _filterState,
         _searchQuery,
-        _isGridView,
-        _gentleRemembrance
-    ) { dest, filter, query, isGrid, gentle ->
-        NavParams(dest, filter, query, isGrid, gentle)
+        ftsMatchIds,
+        viewPrefsFlow
+    ) { dest, filterState, query, ftsIds, prefs ->
+        NavParams(
+            destination = dest,
+            filterState = filterState,
+            query = query,
+            ftsIds = ftsIds,
+            isGrid = prefs[0] as Boolean,
+            sortOrder = prefs[1] as NoteSortOrder,
+            cardDensity = prefs[2] as CardDensity,
+            inlineQuickCapture = prefs[3] as Boolean,
+            gentleRemembrance = prefs[4] as Boolean
+        )
+    }
+
+    private val metaListsFlow = combine(
+        labels,
+        customTemplates,
+        syncConflicts
+    ) { allLabels, templates, conflicts ->
+        Triple(allLabels, templates, conflicts)
     }
 
     val homeState: StateFlow<HomeUiState> = combine(
         repository.observeActiveNotes(),
         repository.observeArchivedNotes(),
         repository.observeTrashedNotes(),
-        labels,
+        metaListsFlow,
         navParamsFlow
-    ) { active, archived, trashed, allLabels, params ->
-        val validFilter = when (val f = params.filter) {
-            is NotesFilter.Label -> if (allLabels.any { it.id == f.labelId }) f else NotesFilter.All
-            else -> f
-        }
+    ) { active, archived, trashed, (allLabels, templates, conflicts), params ->
+        val validLabelIds = allLabels.mapTo(HashSet()) { it.id }
+        val cleanFilter = params.filterState.copy(
+            labelIds = params.filterState.labelIds.filterTo(LinkedHashSet()) { it in validLabelIds }
+        )
 
         val source = when (params.destination) {
             NavDestination.NOTES -> active
@@ -185,58 +282,94 @@ class NotesViewModel(
             NavDestination.TRASH -> trashed
         }
 
-        val filteredByChip = if (params.destination == NavDestination.NOTES) {
-            when (validFilter) {
-                NotesFilter.All -> source
-                NotesFilter.Pinned -> source.filter { it.note.isPinned }
-                NotesFilter.Checklists -> source.filter { it.note.type == NoteType.CHECKLIST }
-                NotesFilter.Voice -> source.filter { it.voiceAttachments.isNotEmpty() }
-                NotesFilter.Images -> source.filter { it.imageAttachments.isNotEmpty() }
-                NotesFilter.Reminders -> source.filter { it.note.reminderAtMs != null }
-                NotesFilter.Locked -> source.filter { it.note.isLocked }
-                is NotesFilter.Hashtag -> source.filter { ArabicSearchNormalizer.matchesHashtag(it, validFilter.tag) }
-                is NotesFilter.Label -> source.filter { note ->
-                    note.activeLabels.any { it.id == validFilter.labelId }
-                }
-            }
+        val filtered = if (params.destination == NavDestination.NOTES && !cleanFilter.isEmpty) {
+            source.filter { entry -> matchesCombinedFilters(entry, cleanFilter) }
         } else {
             source
         }
 
         val searched = if (params.query.isBlank()) {
-            filteredByChip
+            filtered
         } else {
-            filteredByChip.filter { ArabicSearchNormalizer.matchesNote(it, params.query) }
+            val fts = params.ftsIds
+            filtered.filter { entry ->
+                (fts != null && entry.note.id in fts) ||
+                    ArabicSearchNormalizer.matchesNote(entry, params.query)
+            }
         }
 
-        val pinned = if (params.destination == NavDestination.NOTES && validFilter != NotesFilter.Pinned) {
-            searched.filter { it.note.isPinned }
-        } else {
-            emptyList()
-        }
-        val others = if (params.destination == NavDestination.NOTES && validFilter != NotesFilter.Pinned) {
-            searched.filter { !it.note.isPinned }
-        } else {
-            searched
-        }
+        val sorted = sortNotes(searched, params.sortOrder)
+
+        val showPinnedSection = params.destination == NavDestination.NOTES &&
+            SmartFilterKind.PINNED !in cleanFilter.smartFilters
+        val pinned = if (showPinnedSection) sorted.filter { it.note.isPinned } else emptyList()
+        val others = if (showPinnedSection) sorted.filter { !it.note.isPinned } else sorted
 
         HomeUiState(
             destination = params.destination,
-            filter = validFilter,
+            filterState = cleanFilter,
             searchQuery = params.query,
             isGridView = params.isGrid,
+            sortOrder = params.sortOrder,
+            cardDensity = params.cardDensity,
+            inlineQuickCaptureEnabled = params.inlineQuickCapture,
             gentleRemembranceEnabled = params.gentleRemembrance,
             labels = allLabels,
+            customTemplates = templates,
+            syncConflicts = conflicts,
             pinnedNotes = pinned,
             otherNotes = others,
-            allDisplayedNotes = searched,
+            allDisplayedNotes = sorted,
             totalActiveNoteCount = active.size
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
 
+    private fun matchesCombinedFilters(entry: NoteWithDetails, f: NotesFilterState): Boolean {
+        for (kind in f.smartFilters) {
+            val ok = when (kind) {
+                SmartFilterKind.PINNED -> entry.note.isPinned
+                SmartFilterKind.CHECKLISTS -> entry.note.type == NoteType.CHECKLIST
+                SmartFilterKind.VOICE -> entry.voiceAttachments.isNotEmpty()
+                SmartFilterKind.IMAGES -> entry.imageAttachments.isNotEmpty()
+                SmartFilterKind.REMINDERS -> entry.note.reminderAtMs != null
+                SmartFilterKind.LOCKED -> entry.note.isLocked
+            }
+            if (!ok) return false
+        }
+        if (f.colorFilter != null && entry.color != f.colorFilter) return false
+        if (f.labelIds.isNotEmpty()) {
+            val noteLabelIds = entry.activeLabels.mapTo(HashSet()) { it.id }
+            if (!f.labelIds.all { it in noteLabelIds }) return false
+        }
+        if (!f.hashtag.isNullOrBlank()) {
+            if (!ArabicSearchNormalizer.matchesHashtag(entry, f.hashtag)) return false
+        }
+        return true
+    }
+
+    private fun sortNotes(notes: List<NoteWithDetails>, order: NoteSortOrder): List<NoteWithDetails> = when (order) {
+        NoteSortOrder.EDITED_DESC -> notes.sortedByDescending { it.note.updatedAtMs }
+        NoteSortOrder.CREATED_DESC -> notes.sortedByDescending { it.note.createdAtMs }
+        NoteSortOrder.TITLE_ASC -> notes.sortedWith(
+            compareBy<NoteWithDetails> { it.note.title.isBlank() }
+                .thenBy { it.note.title.lowercase() }
+                .thenByDescending { it.note.updatedAtMs }
+        )
+        NoteSortOrder.REMINDER_ASC -> notes.sortedWith(
+            compareBy<NoteWithDetails> { it.note.reminderAtMs == null }
+                .thenBy { it.note.reminderAtMs ?: Long.MAX_VALUE }
+                .thenByDescending { it.note.updatedAtMs }
+        )
+    }
+
     fun observeNote(noteId: String): Flow<NoteWithDetails?> = repository.observeNoteById(noteId)
 
     fun observeRevisions(noteId: String): Flow<List<NoteRevisionEntity>> = repository.observeRevisions(noteId)
+
+    fun observeBacklinks(noteId: String, noteTitle: String): Flow<List<NoteWithDetails>> =
+        repository.observeActiveNotes().map { allActive ->
+            RichNoteParser.findBacklinks(noteId, noteTitle, allActive)
+        }
 
     suspend fun getNoteSnapshot(noteId: String): NoteWithDetails? = withContext(Dispatchers.IO) {
         repository.getNoteById(noteId)
@@ -265,7 +398,52 @@ class NotesViewModel(
         val clean = tag.removePrefix("#").trim()
         if (clean.isEmpty()) return
         _destination.value = NavDestination.NOTES
-        _filter.value = NotesFilter.Hashtag(clean)
+        _filterState.value = _filterState.value.copy(
+            hashtag = if (_filterState.value.hashtag.equals(clean, ignoreCase = true)) null else clean
+        )
+        _screen.value = ScreenRoute.Home
+    }
+
+    fun toggleSmartFilter(kind: SmartFilterKind) {
+        _destination.value = NavDestination.NOTES
+        val cur = _filterState.value.smartFilters
+        _filterState.value = _filterState.value.copy(
+            smartFilters = if (kind in cur) cur - kind else cur + kind
+        )
+    }
+
+    fun setColorFilter(color: NoteColor?) {
+        _destination.value = NavDestination.NOTES
+        _filterState.value = _filterState.value.copy(
+            colorFilter = if (_filterState.value.colorFilter == color) null else color
+        )
+    }
+
+    fun toggleLabelFilter(labelId: String) {
+        _destination.value = NavDestination.NOTES
+        val cur = _filterState.value.labelIds
+        _filterState.value = _filterState.value.copy(
+            labelIds = if (labelId in cur) cur - labelId else cur + labelId
+        )
+    }
+
+    fun clearAllFilters() {
+        _filterState.value = NotesFilterState()
+    }
+
+    fun selectFilter(filter: NotesFilter) {
+        _destination.value = NavDestination.NOTES
+        _filterState.value = when (filter) {
+            NotesFilter.All -> NotesFilterState()
+            NotesFilter.Pinned -> NotesFilterState(smartFilters = setOf(SmartFilterKind.PINNED))
+            NotesFilter.Checklists -> NotesFilterState(smartFilters = setOf(SmartFilterKind.CHECKLISTS))
+            NotesFilter.Voice -> NotesFilterState(smartFilters = setOf(SmartFilterKind.VOICE))
+            NotesFilter.Images -> NotesFilterState(smartFilters = setOf(SmartFilterKind.IMAGES))
+            NotesFilter.Reminders -> NotesFilterState(smartFilters = setOf(SmartFilterKind.REMINDERS))
+            NotesFilter.Locked -> NotesFilterState(smartFilters = setOf(SmartFilterKind.LOCKED))
+            is NotesFilter.Hashtag -> NotesFilterState(hashtag = filter.tag)
+            is NotesFilter.Label -> NotesFilterState(labelIds = setOf(filter.labelId))
+        }
         _screen.value = ScreenRoute.Home
     }
 
@@ -287,26 +465,185 @@ class NotesViewModel(
                     initialChecklistItems = resolved.checklistItems
                 )
             }
-            _screen.value = ScreenRoute.Editor(
-                noteId = created.id,
-                isNewlyCreated = false
-            )
+            _screen.value = ScreenRoute.Editor(noteId = created.id, isNewlyCreated = false)
+        }
+    }
+
+    fun createFromCustomTemplate(templateId: String) {
+        viewModelScope.launch {
+            val created = withContext(Dispatchers.IO) {
+                repository.createNoteFromCustomTemplate(templateId)
+            } ?: return@launch
+            _screen.value = ScreenRoute.Editor(noteId = created.id, isNewlyCreated = false)
+        }
+    }
+
+    fun saveNoteAsCustomTemplate(noteId: String, onSaved: () -> Unit = {}) {
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) { repository.saveNoteAsCustomTemplate(noteId) }
+            if (saved != null) onSaved()
+        }
+    }
+
+    fun deleteCustomTemplate(templateId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.deleteCustomTemplate(templateId)
         }
     }
 
     fun createAndOpenTitledNote(initialTitle: String) {
         viewModelScope.launch {
             val created = withContext(Dispatchers.IO) {
+                repository.createNote(type = NoteType.TEXT, initialTitle = initialTitle.trim())
+            }
+            _screen.value = ScreenRoute.Editor(noteId = created.id, isNewlyCreated = false)
+        }
+    }
+
+    /** Instant 1-line note creation from the optional Inline Quick-Capture Bar on Home. */
+    fun quickCaptureInline(rawText: String, onSaved: () -> Unit = {}) {
+        val cleaned = rawText.trim()
+        if (cleaned.isEmpty()) return
+        viewModelScope.launch {
+            val currentLabels = _filterState.value.labelIds
+            val currentColor = _filterState.value.colorFilter ?: NoteColor.DEFAULT
+            val lines = cleaned.lines()
+            val title = if (lines.size > 1) lines.first().trim() else ""
+            val body = if (lines.size > 1) lines.drop(1).joinToString("\n").trim() else cleaned
+            withContext(Dispatchers.IO) {
                 repository.createNote(
                     type = NoteType.TEXT,
-                    initialTitle = initialTitle.trim()
+                    initialTitle = title,
+                    initialBody = body,
+                    initialColor = currentColor,
+                    initialLabelIds = currentLabels
                 )
             }
-            _screen.value = ScreenRoute.Editor(
-                noteId = created.id,
-                isNewlyCreated = false
+            onSaved()
+        }
+    }
+
+    /** Interactive checklist checkbox toggle directly on a Home card. */
+    fun toggleChecklistItemOnCard(noteId: String, itemId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val updated = repository.toggleChecklistItem(noteId, itemId)
+            if (updated != null && updated.note.isPinnedToShade) {
+                SahlNotif.postPinnedToShade(getApplication(), updated)
+            }
+        }
+    }
+
+    // ---- Multi-Select Batch Operations ----
+
+    fun batchSetPinned(noteIds: Set<String>, pinned: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) { repository.batchSetPinned(noteIds, pinned) }
+    }
+
+    fun batchSetColor(noteIds: Set<String>, color: NoteColor) {
+        viewModelScope.launch(Dispatchers.IO) { repository.batchSetColor(noteIds, color) }
+    }
+
+    fun batchAddLabel(noteIds: Set<String>, labelId: String) {
+        viewModelScope.launch(Dispatchers.IO) { repository.batchAddLabel(noteIds, labelId) }
+    }
+
+    fun batchSetArchived(noteIds: Set<String>, archived: Boolean) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            withContext(Dispatchers.IO) {
+                if (archived) {
+                    noteIds.forEach {
+                        ReminderScheduler.cancel(app, it)
+                        SahlNotif.cancelAllForNote(app, it)
+                    }
+                }
+                repository.batchSetArchived(noteIds, archived)
+            }
+            _snackbarEvents.send(
+                SnackbarNotice(
+                    messageRes = if (archived) R.string.snackbar_archived else R.string.snackbar_unarchived,
+                    durationMs = 3000L
+                )
             )
         }
+    }
+
+    fun batchMoveToTrash(noteIds: Set<String>) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            withContext(Dispatchers.IO) {
+                noteIds.forEach {
+                    ReminderScheduler.cancel(app, it)
+                    SahlNotif.cancelAllForNote(app, it)
+                }
+                repository.batchMoveToTrash(noteIds)
+            }
+            _snackbarEvents.send(
+                SnackbarNotice(
+                    messageRes = R.string.snackbar_moved_to_trash,
+                    durationMs = 3000L
+                )
+            )
+        }
+    }
+
+    fun mergeSelectedNotes(noteIds: List<String>, onMerged: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            val merged = withContext(Dispatchers.IO) { repository.mergeNotes(noteIds) }
+            if (merged != null) {
+                onMerged(merged.id)
+            }
+        }
+    }
+
+    // ---- Sync Conflict Resolution ----
+
+    fun resolveConflictKeepLocal(conflictId: String) {
+        viewModelScope.launch(Dispatchers.IO) { repository.resolveConflictKeepLocal(conflictId) }
+    }
+
+    fun resolveConflictKeepRemote(conflictId: String) {
+        viewModelScope.launch(Dispatchers.IO) { repository.resolveConflictKeepRemote(conflictId) }
+    }
+
+    fun resolveConflictKeepBoth(conflictId: String) {
+        viewModelScope.launch(Dispatchers.IO) { repository.resolveConflictKeepBoth(conflictId) }
+    }
+
+    // ---- Local Folder Sync (SAF) ----
+
+    fun folderSyncPickIntent() = folderSyncManager.pickFolderIntent()
+
+    fun onSyncFolderPicked(uri: Uri): Boolean = folderSyncManager.onFolderPicked(uri)
+
+    fun folderSyncNow(onDone: (Boolean, Boolean) -> Unit = { _, _ -> }) {
+        folderSyncManager.syncNow(onDone)
+    }
+
+    fun disconnectSyncFolder() {
+        folderSyncManager.disconnect()
+    }
+
+    // ---- Preferences ----
+
+    fun setThemeMode(mode: AppThemeMode) {
+        _themeMode.value = mode
+        AppPrefs.setThemeMode(getApplication(), mode)
+    }
+
+    fun setSortOrder(order: NoteSortOrder) {
+        _sortOrder.value = order
+        AppPrefs.setSortOrder(getApplication(), order)
+    }
+
+    fun setCardDensity(density: CardDensity) {
+        _cardDensity.value = density
+        AppPrefs.setCardDensity(getApplication(), density)
+    }
+
+    fun setInlineQuickCaptureEnabled(enabled: Boolean) {
+        _inlineQuickCapture.value = enabled
+        AppPrefs.setInlineQuickCaptureEnabled(getApplication(), enabled)
     }
 
     fun setLocked(noteId: String, locked: Boolean) {
@@ -331,19 +668,13 @@ class NotesViewModel(
     fun selectDestination(destination: NavDestination) {
         _destination.value = destination
         if (destination != NavDestination.NOTES) {
-            _filter.value = NotesFilter.All
+            _filterState.value = NotesFilterState()
         }
         if (destination == NavDestination.TRASH) {
             viewModelScope.launch(Dispatchers.IO) {
                 repository.purgeExpiredTrash()
             }
         }
-        _screen.value = ScreenRoute.Home
-    }
-
-    fun selectFilter(filter: NotesFilter) {
-        _destination.value = NavDestination.NOTES
-        _filter.value = filter
         _screen.value = ScreenRoute.Home
     }
 
@@ -394,6 +725,7 @@ class NotesViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { SahlNotif.refreshStickyQuickAdd(app, repository) }
             runCatching { SahlNotesWidgetProvider.refreshAllNow(app) }
+            runCatching { SahlSingleNoteWidgetProvider.refreshAllNow(app) }
         }
     }
 
@@ -413,18 +745,20 @@ class NotesViewModel(
         _screen.value = ScreenRoute.Editor(noteId = noteId, isNewlyCreated = false)
     }
 
-    fun createAndOpenNote(type: NoteType, autoStartVoice: Boolean = false) {
+    fun createAndOpenNote(
+        type: NoteType,
+        autoStartVoice: Boolean = false,
+        autoStartCameraOcr: Boolean = false
+    ) {
         viewModelScope.launch {
-            val currentFilter = _filter.value
-            val initialLabels = if (_destination.value == NavDestination.NOTES && currentFilter is NotesFilter.Label) {
-                setOf(currentFilter.labelId)
-            } else {
-                emptySet()
-            }
-            val initialPinned = _destination.value == NavDestination.NOTES && currentFilter == NotesFilter.Pinned
+            val f = _filterState.value
+            val initialLabels = if (_destination.value == NavDestination.NOTES) f.labelIds else emptySet()
+            val initialPinned = _destination.value == NavDestination.NOTES && SmartFilterKind.PINNED in f.smartFilters
+            val initialColor = if (_destination.value == NavDestination.NOTES) f.colorFilter ?: NoteColor.DEFAULT else NoteColor.DEFAULT
             val created = withContext(Dispatchers.IO) {
                 repository.createNote(
                     type = type,
+                    initialColor = initialColor,
                     initialLabelIds = initialLabels,
                     initialPinned = initialPinned
                 )
@@ -432,7 +766,8 @@ class NotesViewModel(
             _screen.value = ScreenRoute.Editor(
                 noteId = created.id,
                 isNewlyCreated = true,
-                autoStartVoice = autoStartVoice
+                autoStartVoice = autoStartVoice,
+                autoStartCameraOcr = autoStartCameraOcr
             )
         }
     }
@@ -468,7 +803,6 @@ class NotesViewModel(
                 isArchived = isArchived,
                 checklistItems = checklistItems
             )
-            // Keep pinned shade notification text synced in real time when editing a pinned note
             val updated = repository.getNoteById(noteId)
             if (updated != null && updated.note.isPinnedToShade && !updated.note.isTrashed && !updated.note.isArchived) {
                 SahlNotif.postPinnedToShade(getApplication(), updated)
@@ -502,8 +836,46 @@ class NotesViewModel(
         }
     }
 
-    suspend fun attachImageFromUri(noteId: String, uri: Uri): Boolean = withContext(Dispatchers.IO) {
-        val stored = MediaStorage.compressImageToWebP(getApplication(), uri) ?: return@withContext false
+    /**
+     * Attaches an image (or scanned/enhanced document) and automatically runs on-device ML Kit OCR
+     * in the background to index extracted text into `note.ocrIndex` & Room FTS.
+     */
+    suspend fun attachImageFromUri(
+        noteId: String,
+        uri: Uri,
+        scanAsDocument: Boolean = false,
+        enhanceMode: DocumentEnhanceMode = DocumentEnhanceMode.CRISP_COLOR
+    ): Boolean = withContext(Dispatchers.IO) {
+        val app = getApplication<Application>()
+        val stored = if (scanAsDocument) {
+            DocumentScannerHelper.scanAndSaveDocument(app, uri, enhanceMode)
+        } else {
+            MediaStorage.compressImageToWebP(app, uri)
+        } ?: return@withContext false
+
+        repository.addAttachment(
+            NoteAttachmentEntity(
+                noteId = noteId,
+                kind = AttachmentKind.IMAGE,
+                localPath = stored.relativePath,
+                mimeType = stored.mimeType
+            )
+        )
+        // Fire-and-forget auto-indexed OCR so searching receipts/photos works immediately
+        viewModelScope.launch(Dispatchers.IO) {
+            val file = MediaStorage.resolveFile(app, stored.relativePath)
+            val ocr = ImageOcrHelper.extractText(app, file)
+            if (ocr is OcrResult.Success && ocr.text.isNotBlank()) {
+                repository.appendNoteOcrIndex(noteId, ocr.text)
+            }
+        }
+        true
+    }
+
+    suspend fun attachSketchBitmap(noteId: String, bitmap: Bitmap): Boolean = withContext(Dispatchers.IO) {
+        val app = getApplication<Application>()
+        val stored = MediaStorage.saveBitmapToWebP(app, bitmap, quality = 88, prefix = "sketch")
+            ?: return@withContext false
         repository.addAttachment(
             NoteAttachmentEntity(
                 noteId = noteId,
@@ -515,7 +887,7 @@ class NotesViewModel(
         true
     }
 
-    fun attachVoiceClip(noteId: String, relativePath: String, durationMs: Long) {
+    fun attachVoiceClip(noteId: String, relativePath: String, durationMs: Long, markersJson: String = "[]") {
         viewModelScope.launch(Dispatchers.IO) {
             repository.addAttachment(
                 NoteAttachmentEntity(
@@ -523,7 +895,8 @@ class NotesViewModel(
                     kind = AttachmentKind.VOICE,
                     localPath = relativePath,
                     mimeType = "audio/mp4",
-                    durationMs = durationMs
+                    durationMs = durationMs,
+                    markersJson = markersJson
                 )
             )
         }
@@ -532,6 +905,12 @@ class NotesViewModel(
     fun updateAttachmentTranscript(attachmentId: String, transcript: String) {
         viewModelScope.launch(Dispatchers.IO) {
             repository.updateAttachmentTranscript(attachmentId, transcript)
+        }
+    }
+
+    fun updateAttachmentMarkers(attachmentId: String, markersJson: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.updateAttachmentMarkers(attachmentId, markersJson)
         }
     }
 
@@ -571,7 +950,7 @@ class NotesViewModel(
             if (nextArchived) {
                 _snackbarEvents.send(
                     SnackbarNotice(
-                        messageRes = com.sahl.notes.R.string.snackbar_archived,
+                        messageRes = R.string.snackbar_archived,
                         undoAction = UndoAction.Unarchive(note.id, note.isPinned),
                         durationMs = 5000L
                     )
@@ -579,7 +958,7 @@ class NotesViewModel(
             } else {
                 _snackbarEvents.send(
                     SnackbarNotice(
-                        messageRes = com.sahl.notes.R.string.snackbar_unarchived,
+                        messageRes = R.string.snackbar_unarchived,
                         undoAction = null,
                         durationMs = 3000L
                     )
@@ -602,7 +981,7 @@ class NotesViewModel(
             if (previous != null) {
                 _snackbarEvents.send(
                     SnackbarNotice(
-                        messageRes = com.sahl.notes.R.string.snackbar_moved_to_trash,
+                        messageRes = R.string.snackbar_moved_to_trash,
                         undoAction = UndoAction.RestoreTrashed(
                             noteId = previous.id,
                             wasPinned = previous.isPinned,
@@ -645,7 +1024,7 @@ class NotesViewModel(
             }
             _snackbarEvents.send(
                 SnackbarNotice(
-                    messageRes = com.sahl.notes.R.string.snackbar_restored,
+                    messageRes = R.string.snackbar_restored,
                     durationMs = 3000L
                 )
             )
@@ -665,7 +1044,7 @@ class NotesViewModel(
             }
             _snackbarEvents.send(
                 SnackbarNotice(
-                    messageRes = com.sahl.notes.R.string.snackbar_deleted_forever,
+                    messageRes = R.string.snackbar_deleted_forever,
                     durationMs = 3000L
                 )
             )
@@ -679,7 +1058,7 @@ class NotesViewModel(
             }
             _snackbarEvents.send(
                 SnackbarNotice(
-                    messageRes = com.sahl.notes.R.string.snackbar_trash_emptied,
+                    messageRes = R.string.snackbar_trash_emptied,
                     durationMs = 3000L
                 )
             )
@@ -744,10 +1123,11 @@ class NotesViewModel(
     class Factory(
         private val application: Application,
         private val repository: SahlNotesRepository,
-        private val cloudSyncManager: CloudSyncManager
+        private val cloudSyncManager: CloudSyncManager,
+        private val folderSyncManager: FolderSyncManager
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            NotesViewModel(application, repository, cloudSyncManager) as T
+            NotesViewModel(application, repository, cloudSyncManager, folderSyncManager) as T
     }
 }

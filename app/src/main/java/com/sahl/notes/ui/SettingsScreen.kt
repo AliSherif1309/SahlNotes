@@ -4,7 +4,9 @@ import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -40,11 +42,14 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.ImportExport
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Upload
@@ -80,12 +85,18 @@ import androidx.core.content.ContextCompat
 import com.sahl.notes.BuildConfig
 import com.sahl.notes.R
 import com.sahl.notes.data.AppLanguage
+import com.sahl.notes.data.AppThemeMode
+import com.sahl.notes.data.SyncConflictEntity
 import com.sahl.notes.data.Updater
 import com.sahl.notes.sync.CloudSyncState
 import com.sahl.notes.sync.CloudSyncStatus
+import com.sahl.notes.sync.FolderSyncState
+import com.sahl.notes.sync.FolderSyncStatus
+import com.sahl.notes.ui.components.ConflictResolutionSheet
 import com.sahl.notes.ui.components.SahlPillToggle
 import com.sahl.notes.ui.components.SahlTopAppBar
 import com.sahl.notes.ui.components.SahlUnionStrip
+import com.sahl.notes.ui.components.SyncConflictsBanner
 import com.sahl.notes.ui.theme.DangerRed
 import com.sahl.notes.ui.theme.EmeraldAccent
 import com.sahl.notes.ui.theme.EmeraldBackground
@@ -109,16 +120,29 @@ import java.util.Locale
 
 @Composable
 fun SettingsScreen(
+    currentThemeMode: AppThemeMode,
     gentleRemembranceEnabled: Boolean,
     stickyQuickAddEnabled: Boolean,
+    inlineQuickCaptureEnabled: Boolean,
     cloudSyncStatus: CloudSyncStatus,
+    folderSyncStatus: FolderSyncStatus,
+    syncConflicts: List<SyncConflictEntity>,
     currentLanguage: AppLanguage,
     updaterState: UpdaterUiState,
+    onSelectThemeMode: (AppThemeMode) -> Unit,
     onToggleGentleRemembrance: (Boolean) -> Unit,
     onToggleStickyQuickAdd: (Boolean) -> Unit,
+    onToggleInlineQuickCapture: (Boolean) -> Unit,
     onSignInWithGoogle: (Activity, (Boolean, String?) -> Unit) -> Unit,
     onSyncNow: ((Boolean, Boolean) -> Unit) -> Unit,
     onSignOut: (() -> Unit) -> Unit,
+    onPickSyncFolderIntent: () -> Intent,
+    onSyncFolderPicked: (Uri) -> Boolean,
+    onFolderSyncNow: ((Boolean, Boolean) -> Unit) -> Unit,
+    onDisconnectSyncFolder: () -> Unit,
+    onResolveConflictKeepLocal: (String) -> Unit,
+    onResolveConflictKeepRemote: (String) -> Unit,
+    onResolveConflictKeepBoth: (String) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
     onExportBackupJson: suspend () -> com.sahl.notes.data.BackupExportResult,
     onImportBackupJson: suspend (String) -> com.sahl.notes.data.BackupImportResult,
@@ -132,6 +156,21 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     var backupStatus by remember { mutableStateOf<String?>(null) }
     var dismissedUpdateTag by remember { mutableStateOf<String?>(null) }
+    var showConflictsSheet by remember { mutableStateOf(false) }
+
+    val folderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = result.data?.data ?: return@rememberLauncherForActivityResult
+        if (result.resultCode == Activity.RESULT_OK) {
+            val ok = onSyncFolderPicked(uri)
+            Toast.makeText(
+                context,
+                context.getString(if (ok) R.string.folder_sync_done_toast else R.string.folder_sync_error_toast),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
 
     val stickyNotifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -248,6 +287,175 @@ fun SettingsScreen(
                 .padding(bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            if (syncConflicts.isNotEmpty()) {
+                SyncConflictsBanner(
+                    count = syncConflicts.size,
+                    onReview = { showConflictsSheet = true },
+                    modifier = Modifier.padding(horizontal = 0.dp)
+                )
+            }
+
+            // Appearance / Light-Dark-System Theme Selector (SahlTasks parity)
+            SettingsCard(
+                icon = Icons.Rounded.Contrast,
+                title = stringResource(R.string.settings_theme_section)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val modes = listOf(
+                        AppThemeMode.SYSTEM to R.string.theme_system,
+                        AppThemeMode.LIGHT to R.string.theme_light,
+                        AppThemeMode.DARK to R.string.theme_dark
+                    )
+                    modes.forEach { (mode, labelRes) ->
+                        val selected = currentThemeMode == mode
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onSelectThemeMode(mode) },
+                            label = { Text(stringResource(labelRes)) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = EmeraldSurfaceElevated,
+                                labelColor = TextSecondary,
+                                selectedContainerColor = EmeraldSoft,
+                                selectedLabelColor = GoldAccent
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = selected,
+                                borderColor = EmeraldBorder,
+                                selectedBorderColor = EmeraldAccent
+                            )
+                        )
+                    }
+                }
+            }
+
+            // Local Folder Sync (Zero-Account SAF / Syncthing / Nextcloud / Sahl Sync)
+            SettingsCard(
+                icon = Icons.Rounded.FolderOpen,
+                title = stringResource(R.string.folder_sync_section)
+            ) {
+                if (!folderSyncStatus.isConnected) {
+                    Text(
+                        text = stringResource(R.string.folder_sync_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            runCatching { folderPickerLauncher.launch(onPickSyncFolderIntent()) }
+                                .onFailure {
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.folder_sync_error_toast),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                        },
+                        border = BorderStroke(1.dp, EmeraldAccent),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FolderOpen,
+                            contentDescription = null,
+                            tint = EmeraldAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.folder_sync_pick), color = TextPrimary)
+                    }
+                } else {
+                    val statusColor = when (folderSyncStatus.state) {
+                        FolderSyncState.OK -> MintConfirm
+                        FolderSyncState.SYNCING -> GoldAccent
+                        FolderSyncState.NO_ACCESS, FolderSyncState.ERROR -> DangerRed
+                        FolderSyncState.NEVER -> TextSecondary
+                    }
+                    Text(
+                        text = stringResource(
+                            R.string.folder_sync_connected_fmt,
+                            folderSyncStatus.folderLabel.ifBlank { "SAF" }
+                        ),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val meta = buildString {
+                        if (folderSyncStatus.state == FolderSyncState.NO_ACCESS) {
+                            append(context.getString(R.string.folder_sync_status_no_access))
+                        } else {
+                            append(context.getString(R.string.folder_sync_peers_fmt, folderSyncStatus.peerFileCount))
+                            if (folderSyncStatus.lastSyncAtMs > 0L) {
+                                val fmt = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                                    .format(Date(folderSyncStatus.lastSyncAtMs))
+                                append(" · ")
+                                append(fmt)
+                            }
+                        }
+                    }
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = statusColor
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                onFolderSyncNow { _, ok ->
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(
+                                            if (ok) R.string.folder_sync_done_toast else R.string.folder_sync_error_toast
+                                        ),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
+                            enabled = folderSyncStatus.state != FolderSyncState.SYNCING,
+                            border = BorderStroke(1.dp, GoldAccent),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            if (folderSyncStatus.state == FolderSyncState.SYNCING) {
+                                CircularProgressIndicator(
+                                    color = GoldAccent,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Sync,
+                                    contentDescription = null,
+                                    tint = GoldAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.cloud_sync_sync_now), color = GoldAccent)
+                        }
+                        OutlinedButton(
+                            onClick = onDisconnectSyncFolder,
+                            border = BorderStroke(1.dp, EmeraldBorder),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.LinkOff,
+                                contentDescription = stringResource(R.string.folder_sync_disconnect),
+                                tint = DangerRed,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             // Account & Cloud Sync Card
             SettingsCard(
                 icon = if (cloudSyncStatus.account != null) Icons.Rounded.CloudDone else Icons.Rounded.CloudQueue,
@@ -524,6 +732,36 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
+                            text = stringResource(R.string.settings_inline_quick_capture_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_inline_quick_capture_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+                    SahlPillToggle(
+                        checked = inlineQuickCaptureEnabled,
+                        onCheckedChange = onToggleInlineQuickCapture
+                    )
+                }
+
+                HorizontalDivider(color = EmeraldBorder.copy(alpha = 0.55f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
                             text = stringResource(R.string.settings_gentle_remembrance_title),
                             style = MaterialTheme.typography.titleSmall,
                             color = TextPrimary
@@ -742,6 +980,25 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showConflictsSheet && syncConflicts.isNotEmpty()) {
+        ConflictResolutionSheet(
+            conflicts = syncConflicts,
+            onKeepLocal = {
+                onResolveConflictKeepLocal(it)
+                Toast.makeText(context, context.getString(R.string.sync_conflict_resolved_toast), Toast.LENGTH_SHORT).show()
+            },
+            onKeepRemote = {
+                onResolveConflictKeepRemote(it)
+                Toast.makeText(context, context.getString(R.string.sync_conflict_resolved_toast), Toast.LENGTH_SHORT).show()
+            },
+            onKeepBoth = {
+                onResolveConflictKeepBoth(it)
+                Toast.makeText(context, context.getString(R.string.sync_conflict_resolved_toast), Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { showConflictsSheet = false }
+        )
     }
 
     // Update Available Dialog

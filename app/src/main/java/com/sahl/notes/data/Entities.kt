@@ -3,6 +3,8 @@ package com.sahl.notes.data
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
+import androidx.room.Fts4
+import androidx.room.FtsOptions
 import androidx.room.Index
 import androidx.room.Junction
 import androidx.room.PrimaryKey
@@ -45,14 +47,58 @@ enum class NoteColor(
     val key: String,
     val backgroundHex: Long,
     val borderHex: Long,
-    val swatchHex: Long
+    val swatchHex: Long,
+    val lightBackgroundHex: Long,
+    val lightBorderHex: Long
 ) {
-    DEFAULT("default", 0xFF17201D, 0xFF2A3531, 0xFF1E8A70),
-    GOLD("gold", 0xFF2B2614, 0xFF5D5127, 0xFF7B6A2E),
-    MAROON("maroon", 0xFF2E161B, 0xFF662E3A, 0xFF8A384A),
-    NAVY("navy", 0xFF122333, 0xFF274B6E, 0xFF2E618F),
-    OLIVE("olive", 0xFF1B2B1E, 0xFF395D40, 0xFF477850),
-    PLUM("plum", 0xFF231B2E, 0xFF4D3B66, 0xFF674C8C);
+    DEFAULT(
+        key = "default",
+        backgroundHex = 0xFF17201D,
+        borderHex = 0xFF2A3531,
+        swatchHex = 0xFF1E8A70,
+        lightBackgroundHex = 0xFFFFFFFF,
+        lightBorderHex = 0xFFDDD8CC
+    ),
+    GOLD(
+        key = "gold",
+        backgroundHex = 0xFF2B2614,
+        borderHex = 0xFF5D5127,
+        swatchHex = 0xFF7B6A2E,
+        lightBackgroundHex = 0xFFFFF8E1,
+        lightBorderHex = 0xFFE4C97A
+    ),
+    MAROON(
+        key = "maroon",
+        backgroundHex = 0xFF2E161B,
+        borderHex = 0xFF662E3A,
+        swatchHex = 0xFF8A384A,
+        lightBackgroundHex = 0xFFFCEEEF,
+        lightBorderHex = 0xFFE3B0B8
+    ),
+    NAVY(
+        key = "navy",
+        backgroundHex = 0xFF122333,
+        borderHex = 0xFF274B6E,
+        swatchHex = 0xFF2E618F,
+        lightBackgroundHex = 0xFFEEF4FC,
+        lightBorderHex = 0xFFB8CDE8
+    ),
+    OLIVE(
+        key = "olive",
+        backgroundHex = 0xFF1B2B1E,
+        borderHex = 0xFF395D40,
+        swatchHex = 0xFF477850,
+        lightBackgroundHex = 0xFFEDF6EF,
+        lightBorderHex = 0xFFB8D8BF
+    ),
+    PLUM(
+        key = "plum",
+        backgroundHex = 0xFF231B2E,
+        borderHex = 0xFF4D3B66,
+        swatchHex = 0xFF674C8C,
+        lightBackgroundHex = 0xFFF4EFFA,
+        lightBorderHex = 0xFFD0BEE6
+    );
 
     companion object {
         fun fromKey(key: String?): NoteColor =
@@ -77,7 +123,8 @@ data class NoteEntity(
     val reminderAtMs: Long? = null,
     val reminderRepeat: ReminderRepeat = ReminderRepeat.NONE,
     val isPinnedToShade: Boolean = false,
-    val isLocked: Boolean = false
+    val isLocked: Boolean = false,
+    val ocrIndex: String = ""
 )
 
 @Entity(
@@ -120,7 +167,8 @@ data class ChecklistItemEntity(
     val text: String = "",
     val isChecked: Boolean = false,
     val position: Int = 0,
-    val updatedAtMs: Long = System.currentTimeMillis()
+    val updatedAtMs: Long = System.currentTimeMillis(),
+    val indentLevel: Int = 0
 )
 
 @Entity(
@@ -144,7 +192,8 @@ data class NoteAttachmentEntity(
     val durationMs: Long = 0L,
     val transcript: String = "",
     val createdAtMs: Long = System.currentTimeMillis(),
-    val updatedAtMs: Long = createdAtMs
+    val updatedAtMs: Long = createdAtMs,
+    val markersJson: String = "[]"
 )
 
 @Entity(tableName = "labels")
@@ -177,6 +226,47 @@ data class LabelEntity(
 data class NoteLabelCrossRef(
     val noteId: String,
     val labelId: String
+)
+
+@Entity(tableName = "custom_templates")
+data class CustomTemplateEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val body: String = "",
+    val type: NoteType = NoteType.TEXT,
+    val colorKey: String = NoteColor.DEFAULT.key,
+    val checklistJson: String = "[]",
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val updatedAtMs: Long = createdAtMs
+)
+
+@Entity(
+    tableName = "sync_conflicts",
+    indices = [Index(value = ["noteId"])]
+)
+data class SyncConflictEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val noteId: String,
+    val source: String = "cloud",
+    val localTitle: String = "",
+    val localBody: String = "",
+    val localType: NoteType = NoteType.TEXT,
+    val localChecklistJson: String = "[]",
+    val localUpdatedAtMs: Long = 0L,
+    val remoteTitle: String = "",
+    val remoteBody: String = "",
+    val remoteType: NoteType = NoteType.TEXT,
+    val remoteChecklistJson: String = "[]",
+    val remoteColorKey: String = NoteColor.DEFAULT.key,
+    val remoteUpdatedAtMs: Long = 0L,
+    val detectedAtMs: Long = System.currentTimeMillis()
+)
+
+@Fts4(tokenizer = FtsOptions.TOKENIZER_UNICODE61)
+@Entity(tableName = "note_search_fts")
+data class NoteSearchFtsEntity(
+    val noteId: String,
+    val normalizedText: String
 )
 
 data class NoteWithDetails(

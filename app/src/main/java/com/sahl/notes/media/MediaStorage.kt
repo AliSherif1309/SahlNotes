@@ -52,7 +52,26 @@ object MediaStorage {
         quality: Int = WEBP_QUALITY
     ): StoredMedia? {
         val bitmap = decodeScaledBitmap(context, sourceUri, maxDimension) ?: return null
-        val filename = "img_${UUID.randomUUID()}.webp"
+        return try {
+            saveBitmapToWebP(context, bitmap, quality)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    fun decodeUriBitmap(
+        context: Context,
+        sourceUri: Uri,
+        maxDimension: Int = MAX_IMAGE_EDGE_PX
+    ): Bitmap? = decodeScaledBitmap(context, sourceUri, maxDimension)
+
+    fun saveBitmapToWebP(
+        context: Context,
+        bitmap: Bitmap,
+        quality: Int = WEBP_QUALITY,
+        prefix: String = "img"
+    ): StoredMedia? {
+        val filename = "${prefix}_${UUID.randomUUID()}.webp"
         val outFile = File(mediaDir(context), filename)
         return try {
             val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -72,8 +91,6 @@ object MediaStorage {
         } catch (_: Exception) {
             outFile.delete()
             null
-        } finally {
-            bitmap.recycle()
         }
     }
 

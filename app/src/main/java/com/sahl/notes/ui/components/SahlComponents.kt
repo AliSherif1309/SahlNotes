@@ -124,6 +124,9 @@ import com.sahl.notes.ui.theme.EmeraldSoft
 import com.sahl.notes.ui.theme.EmeraldSurface
 import com.sahl.notes.ui.theme.EmeraldSurfaceElevated
 import com.sahl.notes.ui.theme.GoldAccent
+import com.sahl.notes.ui.theme.GoldAccentDim
+import com.sahl.notes.ui.theme.GoldButtonFill
+import com.sahl.notes.ui.theme.GoldButtonInk
 import com.sahl.notes.ui.theme.MintConfirm
 import com.sahl.notes.ui.theme.TextMuted
 import com.sahl.notes.ui.theme.TextPrimary
@@ -267,14 +270,22 @@ fun NoteCard(
     entry: NoteWithDetails,
     isGrid: Boolean,
     showTrashCountdown: Boolean = false,
+    searchQuery: String = "",
+    compact: Boolean = false,
+    isSelected: Boolean = false,
+    selectionMode: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onHashtagClick: (String) -> Unit = {},
+    onToggleChecklistItem: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val note = entry.note
     val color = entry.color
+    val highlightBg = GoldAccentDim
+    val highlightFg = GoldAccent
     val borderColor = when {
+        isSelected -> GoldButtonFill
         note.isLocked -> GoldAccent.copy(alpha = 0.65f)
         note.isPinned -> GoldAccent.copy(alpha = 0.55f)
         else -> color.borderColor()
@@ -290,11 +301,11 @@ fun NoteCard(
             ),
         shape = RoundedCornerShape(16.dp),
         color = color.surfaceColor(),
-        border = BorderStroke(1.dp, borderColor)
+        border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(if (compact) 10.dp else 14.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)
         ) {
             // Image thumbnail strip on card (hidden when locked)
             val images = if (note.isLocked) emptyList() else entry.imageAttachments
@@ -338,24 +349,46 @@ fun NoteCard(
                 }
             }
 
-            // Title row + Lock / Pin indicators
-            if (note.title.isNotBlank() || note.isPinned || note.isLocked) {
+            // Title row + Selection / Lock / Pin indicators
+            if (note.title.isNotBlank() || note.isPinned || note.isLocked || selectionMode) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    if (selectionMode) {
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(if (isSelected) GoldButtonFill else EmeraldSurfaceElevated)
+                                .border(1.5.dp, if (isSelected) GoldButtonFill else EmeraldBorder, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = GoldButtonInk,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                        }
+                    }
                     val displayTitle = note.title.ifBlank {
                         if (note.isLocked) stringResource(R.string.locked_note_title_fallback) else ""
                     }
                     if (displayTitle.isNotBlank()) {
+                        val highlightedTitle = remember(displayTitle, searchQuery, highlightBg, highlightFg) {
+                            buildHighlightedAnnotatedString(displayTitle, searchQuery, highlightBg, highlightFg)
+                        }
                         Text(
-                            text = displayTitle,
+                            text = highlightedTitle,
                             style = MaterialTheme.typography.titleMedium.copy(
                                 textDirection = TextDirection.Content
                             ),
                             color = TextPrimary,
-                            maxLines = 2,
+                            maxLines = if (compact) 1 else 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
@@ -416,10 +449,14 @@ fun NoteCard(
                 val progress = remember(entry.checklistItems) {
                     ChecklistOrdering.progress(entry.checklistItems)
                 }
-                val previewLimit = if (isGrid) 5 else 4
+                val previewLimit = when {
+                    compact -> 3
+                    isGrid -> 5
+                    else -> 4
+                }
                 val visibleActive = grouped.active.take(previewLimit)
 
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 5.dp)) {
                     if (progress.total > 0) {
                         ChecklistProgressBar(
                             progress = progress,
@@ -429,18 +466,35 @@ fun NoteCard(
                     }
 
                     visibleActive.forEach { item ->
+                        val itemText = item.text.ifBlank { stringResource(R.string.checklist_item_placeholder) }
+                        val highlightedItem = remember(itemText, searchQuery, highlightBg, highlightFg) {
+                            buildHighlightedAnnotatedString(itemText, searchQuery, highlightBg, highlightFg)
+                        }
+                        val canToggleDirectly = !selectionMode && !note.isTrashed && onToggleChecklistItem != null
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = if (item.indentLevel > 0) 14.dp else 0.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .then(
+                                    if (canToggleDirectly) {
+                                        Modifier.clickable { onToggleChecklistItem?.invoke(item.id) }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .padding(vertical = 2.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.CheckBoxOutlineBlank,
                                 contentDescription = null,
-                                tint = TextSecondary,
-                                modifier = Modifier.size(15.dp)
+                                tint = if (canToggleDirectly) EmeraldAccent else TextSecondary,
+                                modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = item.text.ifBlank { stringResource(R.string.checklist_item_placeholder) },
+                                text = highlightedItem,
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     textDirection = TextDirection.Content
                                 ),
@@ -497,13 +551,20 @@ fun NoteCard(
                 }
             } else if (note.body.isNotBlank()) {
                 val previewBody = remember(note.body) { RichNoteParser.stripMarkdownForPreview(note.body) }
+                val highlightedBody = remember(previewBody, searchQuery, highlightBg, highlightFg) {
+                    buildHighlightedAnnotatedString(previewBody, searchQuery, highlightBg, highlightFg)
+                }
                 Text(
-                    text = previewBody,
+                    text = highlightedBody,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         textDirection = TextDirection.Content
                     ),
                     color = TextSecondary,
-                    maxLines = if (isGrid) 6 else 4,
+                    maxLines = when {
+                        compact -> 2
+                        isGrid -> 6
+                        else -> 4
+                    },
                     overflow = TextOverflow.Ellipsis
                 )
             }

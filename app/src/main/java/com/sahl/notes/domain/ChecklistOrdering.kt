@@ -14,9 +14,11 @@ data class ChecklistProgress(
 )
 
 /**
- * Pure domain helpers for checklist completion grouping, progress calculation, and deterministic ordering.
+ * Pure domain helpers for checklist completion grouping, progress calculation, sub-item indentation,
+ * drag-to-reorder, and deterministic ordering.
  */
 object ChecklistOrdering {
+    const val MAX_INDENT_LEVEL = 1
 
     fun progress(items: List<ChecklistItemEntity>): ChecklistProgress {
         val meaningful = items.filter { it.text.isNotBlank() }
@@ -52,6 +54,22 @@ object ChecklistOrdering {
         return reindexGrouped(updated)
     }
 
+    fun setIndent(
+        items: List<ChecklistItemEntity>,
+        itemId: String,
+        indentLevel: Int,
+        nowMs: Long = System.currentTimeMillis()
+    ): List<ChecklistItemEntity> {
+        val clamped = indentLevel.coerceIn(0, MAX_INDENT_LEVEL)
+        return items.map { item ->
+            if (item.id == itemId && item.indentLevel != clamped) {
+                item.copy(indentLevel = clamped, updatedAtMs = nowMs)
+            } else {
+                item
+            }
+        }
+    }
+
     fun moveActiveItem(
         items: List<ChecklistItemEntity>,
         itemId: String,
@@ -60,13 +78,24 @@ object ChecklistOrdering {
     ): List<ChecklistItemEntity> {
         if (delta == 0) return items
         val grouped = group(items)
-        val active = grouped.active.toMutableList()
-        val index = active.indexOfFirst { it.id == itemId }
+        val index = grouped.active.indexOfFirst { it.id == itemId }
         if (index < 0) return items
-        val targetIndex = (index + delta).coerceIn(0, active.lastIndex)
-        if (targetIndex == index) return items
-        val moved = active.removeAt(index)
-        active.add(targetIndex, moved.copy(updatedAtMs = nowMs))
+        return moveActiveItemToIndex(items, index, (index + delta).coerceIn(0, grouped.active.lastIndex), nowMs)
+    }
+
+    fun moveActiveItemToIndex(
+        items: List<ChecklistItemEntity>,
+        fromActiveIndex: Int,
+        toActiveIndex: Int,
+        nowMs: Long = System.currentTimeMillis()
+    ): List<ChecklistItemEntity> {
+        val grouped = group(items)
+        val active = grouped.active.toMutableList()
+        if (fromActiveIndex !in active.indices) return items
+        val target = toActiveIndex.coerceIn(0, active.lastIndex)
+        if (fromActiveIndex == target) return items
+        val moved = active.removeAt(fromActiveIndex)
+        active.add(target, moved.copy(updatedAtMs = nowMs))
         val reindexedActive = active.mapIndexed { pos, item ->
             if (item.position == pos) item else item.copy(position = pos, updatedAtMs = nowMs)
         }
@@ -99,10 +128,17 @@ object ChecklistOrdering {
         body: String,
         nowMs: Long = System.currentTimeMillis()
     ): List<ChecklistItemEntity> {
-        val lines = body.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        return lines.mapIndexed { index, raw ->
-            val checked = raw.startsWith("[x] ", ignoreCase = true) || raw.startsWith("✓ ")
+        val rawLines = body.lines().filter { it.trim().isNotEmpty() }
+        return rawLines.mapIndexed { index, rawLine ->
+            val indent = if (rawLine.startsWith("  ") || rawLine.startsWith("\t")) 1 else 0
+            val raw = rawLine.trim()
+            val checked = raw.startsWith("[x] ", ignoreCase = true) ||
+                raw.startsWith("- [x] ", ignoreCase = true) ||
+                raw.startsWith("✓ ")
             val cleaned = raw
+                .removePrefix("- [x] ")
+                .removePrefix("- [X] ")
+                .removePrefix("- [ ] ")
                 .removePrefix("[x] ")
                 .removePrefix("[X] ")
                 .removePrefix("[ ] ")
@@ -115,7 +151,8 @@ object ChecklistOrdering {
                 text = cleaned,
                 isChecked = checked,
                 position = index,
-                updatedAtMs = nowMs
+                updatedAtMs = nowMs,
+                indentLevel = indent
             )
         }
     }
@@ -125,7 +162,8 @@ object ChecklistOrdering {
         return (grouped.active + grouped.completed)
             .filter { it.text.isNotBlank() }
             .joinToString("\n") { item ->
-                if (item.isChecked) "[x] ${item.text}" else item.text
+                val indentPrefix = if (item.indentLevel > 0) "  " else ""
+                if (item.isChecked) "$indentPrefix[x] ${item.text}" else "$indentPrefix${item.text}"
             }
     }
 }

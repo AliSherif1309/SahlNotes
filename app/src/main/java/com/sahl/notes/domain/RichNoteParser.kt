@@ -21,6 +21,7 @@ sealed class MarkdownBlock {
     data class BulletItem(val text: String) : MarkdownBlock()
     data class NumberedItem(val number: String, val text: String) : MarkdownBlock()
     data class TaskItem(val checked: Boolean, val text: String) : MarkdownBlock()
+    data class Quote(val text: String) : MarkdownBlock()
     data class Paragraph(val text: String) : MarkdownBlock()
 }
 
@@ -37,16 +38,16 @@ sealed class InlineSpan {
 
 /**
  * Pure JVM parser for lightweight Markdown rendering, #hashtags (EN & AR),
- * and [[Note Title]] wiki-links.
+ * [[Note Title]] wiki-links, automatic Backlinks, and task line extraction.
  */
 object RichNoteParser {
-    // Matches #tag at start of string or preceded by whitespace/opening delimiter (never inside URLs)
     private val hashtagRegex = Regex("""(^|[\s(\[{،؛])#([\p{L}\p{N}_-]{1,40})""")
     private val wikiLinkRegex = Regex("""\[\[([^\[\]\r\n]{1,120})\]\]""")
     private val headingRegex = Regex("""^(#{1,3})\s+(.+)$""")
     private val taskRegex = Regex("""^[-*•]\s+\[([ xX])\]\s+(.+)$""")
     private val bulletRegex = Regex("""^[-*•]\s+(.+)$""")
     private val numberedRegex = Regex("""^(\d+[.)])\s+(.+)$""")
+    private val quoteRegex = Regex("""^>\s*(.+)$""")
 
     // Inline token priority: code, bold, strikethrough, wiki-link, url, hashtag, italic
     private val inlineRegex = Regex(
@@ -60,7 +61,6 @@ object RichNoteParser {
             val prefixLen = match.groupValues[1].length
             val rawTag = match.groupValues[2].trimEnd('-', '_')
             if (rawTag.isEmpty()) return@mapNotNull null
-            // Skip 6-char pure hex color codes like #091E18 if uppercase hex? Keep tags like #2026
             val start = match.range.first + prefixLen
             val end = start + 1 + rawTag.length
             DetectedHashtag(
@@ -123,14 +123,45 @@ object RichNoteParser {
         val pool = candidates.filter {
             !it.note.deleted && !it.note.isTrashed && it.note.id != excludeNoteId && it.note.title.isNotBlank()
         }
-        // 1) Exact Arabic-normalized title match
         pool.firstOrNull { ArabicSearchNormalizer.normalize(it.note.title) == normalizedTarget }
             ?.let { return it }
-        // 2) Prefix match if unambiguous or first most-recently updated
         return pool.firstOrNull {
             ArabicSearchNormalizer.normalize(it.note.title).startsWith(normalizedTarget)
         }
     }
+
+    /**
+     * Finds all unlocked, non-trashed notes that contain a `[[Wiki Link]]` pointing to [targetTitle].
+     */
+    fun findBacklinks(
+        targetNoteId: String,
+        targetTitle: String,
+        candidates: List<NoteWithDetails>
+    ): List<NoteWithDetails> {
+        val normalizedTitle = ArabicSearchNormalizer.normalize(targetTitle)
+        if (normalizedTitle.isEmpty()) return emptyList()
+        return candidates.filter { candidate ->
+            val n = candidate.note
+            if (n.id == targetNoteId || n.deleted || n.isTrashed || n.isLocked) return@filter false
+            val textToScan = buildString {
+                append(n.body)
+                candidate.checklistItems.forEach {
+                    append('\n')
+                    append(it.text)
+                }
+            }
+            extractWikiLinks(textToScan).any { link ->
+                ArabicSearchNormalizer.normalize(link.targetTitle) == normalizedTitle
+            }
+        }.sortedByDescending { it.note.updatedAtMs }
+    }
+
+    fun extractUncheckedTaskLines(body: String): List<String> =
+        body.lines().mapNotNull { line ->
+            val match = taskRegex.matchEntire(line.trim()) ?: return@mapNotNull null
+            if (match.groupValues[1].equals("x", ignoreCase = true)) null
+            else match.groupValues[2].trim().takeIf { it.isNotEmpty() }
+        }
 
     fun parseBlocks(body: String): List<MarkdownBlock> {
         if (body.isBlank()) return emptyList()
@@ -141,6 +172,11 @@ object RichNoteParser {
             val heading = headingRegex.matchEntire(trimmed)
             if (heading != null) {
                 blocks.add(MarkdownBlock.Heading(level = heading.groupValues[1].length, text = heading.groupValues[2].trim()))
+                continue
+            }
+            val quote = quoteRegex.matchEntire(trimmed)
+            if (quote != null) {
+                blocks.add(MarkdownBlock.Quote(text = quote.groupValues[1].trim()))
                 continue
             }
             val task = taskRegex.matchEntire(trimmed)
@@ -216,15 +252,14 @@ object RichNoteParser {
         return spans
     }
 
-    /**
-     * Strips lightweight Markdown markers for clean plain previews on Home cards and PDFs.
-     */
     fun stripMarkdownForPreview(text: String): String {
         if (text.isBlank()) return ""
         return text.lines().joinToString("\n") { line ->
             val t = line.trim()
-            val noHeading = t.replace(Regex("""^#{1,3}\s+"""), "")
-            noHeading
+            val noPrefix = t
+                .replace(Regex("""^#{1,3}\s+"""), "")
+                .replace(Regex("""^>\s*"""), "")
+            noPrefix
                 .replace(Regex("""\*\*(.+?)\*\*"""), "$1")
                 .replace(Regex("""__(.+?)__"""), "$1")
                 .replace(Regex("""~~(.+?)~~"""), "$1")
@@ -239,6 +274,6 @@ object RichNoteParser {
             text.contains("[[") ||
             text.lines().any { line ->
                 val t = line.trim()
-                t.startsWith("# ") || t.startsWith("## ") || t.startsWith("- ") || t.startsWith("* ")
+                t.startsWith("# ") || t.startsWith("## ") || t.startsWith("- ") || t.startsWith("* ") || t.startsWith("> ")
             }
 }

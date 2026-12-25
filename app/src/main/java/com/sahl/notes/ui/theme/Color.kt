@@ -1,31 +1,72 @@
 package com.sahl.notes.ui.theme
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 
-// Exact SahlTasks dark-mode palette parity (from SahlTasks/SahlUi.kt)
+// Brand constants (fixed across themes, matching SahlTasks/SahlUi.kt)
 val EmeraldBrand = Color(0xFF0B5D4B)          // SahlUi.EMERALD
 val EmeraldDeep = Color(0xFF073D32)           // SahlUi.EMERALD_DEEP (drawer header)
-val EmeraldAccent = Color(0xFF1E8A70)         // SahlUi.EMERALD_LIGHT (p.green / p.primaryFill)
-val EmeraldSoft = Color(0xFF16342A)           // p.greenSoft (soft emerald chips & badges)
-val EmeraldBackground = Color(0xFF0E1513)     // p.bg (charcoal-emerald canvas)
-val EmeraldSurface = Color(0xFF17201D)        // p.surface (cards, top bars, sheets, drawer)
-val EmeraldSurfaceElevated = Color(0xFF1E2925)// p.surfaceAlt (elevated dock, inputs, dialogs)
-val EmeraldChip = EmeraldSoft                 // p.greenSoft (pill/chip containers)
-val EmeraldBanner = Color(0xFF22302B)         // SahlTasks undo/status banner surface
-val EmeraldBorder = Color(0xFF2A3531)         // p.ring (crisp 1dp borders & dividers)
+val GoldButtonFill = Color(0xFFD4AF37)        // SahlUi.GOLD (always crisp gold for primary pills)
+val GoldButtonInk = Color(0xFF0E1513)         // High-contrast ink on gold pill buttons
 
-val GoldAccent = Color(0xFFD4AF37)            // SahlUi.GOLD
-val GoldWhisper = Color(0xFFE5BC54)           // SahlTasks dark empty-state whisper gold
-val GoldAccentDim = Color(0xFF3A3015)         // p.goldSoft
+// Dynamic Light/Dark palette tokens matching SahlTasks/SahlUi.kt Palette(dark)
+val EmeraldAccent: Color
+    @Composable @ReadOnlyComposable get() = LocalSahlPalette.current.green
 
-val MintConfirm = EmeraldAccent               // p.green (active emerald accent)
-val MintConfirmDim = EmeraldSoft              // p.greenSoft
+val EmeraldSoft: Color
+    @Composable @ReadOnlyComposable get() = LocalSahlPalette.current.greenSoft
 
-val TextPrimary = Color(0xFFE9EEEB)           // p.ink
-val TextSecondary = Color(0xFF9AA7A1)         // p.muted
-val TextMuted = Color(0xFF7B8983)             // tertiary subtle ink
+val EmeraldBackground: Color
+    @Composable @ReadOnlyComposable get() = LocalSahlPalette.current.bg
 
-val DangerRed = Color(0xFFEF7B7B)             // p.red
-val DangerRedSoft = Color(0xFF3A1D1D)         // p.redSoft
-val OrangeAccent = Color(0xFFE7A15B)          // p.orange
-val BlueAccent = Color(0xFF7FA8E8)            // p.blue
+val EmeraldSurface: Color
+    @Composable @ReadOnlyComposable get() = LocalSahlPalette.current.surface
+
+val EmeraldSurfaceElevated: Color
+    @Composable @ReadOnlyComposable get() = LocalSahlPalette.current.surfaceAlt
+
+val EmeraldChip: Color
+    @Composable @ReadOnlyComposable get() = LocalSahlPalette.current.greenSoft
+
+val EmeraldBanner: Color
+    @Composable @ReadOnlyComposable get() = LocalSahlPalette.current.banner
+
+val EmeraldBorder: Color
+    @Composable @ReadOnlyComposable get() = LocalSahlPalette.current.ring
+
+val GoldAccent: Color
+    @Composable @ReadOnlyComposable get() = LocalSahlPalette.current.gold
+
+val GoldWhisper: Color
+    @Composable @ReadOnlyComposable get() = LocalSahlPalette.current.goldWhisper
+
+val GoldAccentDim: Color
+    @Composable @ReadOnlyComposable get() = LocalSahlPalette.current.goldSoft
+
+val MintConfirm: Color
+    @Composable @ReadOnlyComposable get() = LocalSahlPalette.current.green
+
+val MintConfirmDim: Color
+    @Composable @ReadOnlyComposable get() = LocalSahlPalette.current.greenSoft
+
+val TextPrimary: Color
+    @Composable @ReadOnlyComposable get() = LocalSahlPalette.current.ink
+
+val TextSecondary: Color
+    @Composable @ReadOnlyComposable get() = LocalSahlPalette.current.muted
+
+val TextMuted: Color
+    @Composable @ReadOnlyComposable get() = LocalSahlPalette.current.subtle
+
+val DangerRed: Color
+    @Composable @ReadOnlyComposable get() = LocalSahlPalette.current.red
+
+val DangerRedSoft: Color
+    @Composable @ReadOnlyComposable get() = LocalSahlPalette.current.redSoft
+
+val OrangeAccent: Color
+    @Composable @ReadOnlyComposable get() = LocalSahlPalette.current.orange
+
+val BlueAccent: Color
+    @Composable @ReadOnlyComposable get() = LocalSahlPalette.current.blue

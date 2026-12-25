@@ -38,6 +38,7 @@ object NoteRevisionHelper {
                     put("text", item.text)
                     put("isChecked", item.isChecked)
                     put("position", item.position)
+                    if (item.indentLevel > 0) put("indentLevel", item.indentLevel)
                 }
             )
         }
@@ -58,6 +59,7 @@ object NoteRevisionHelper {
             val id = obj.optString("id").trim().ifEmpty { UUID.randomUUID().toString() }
             val checked = obj.optBoolean("isChecked", false)
             val position = obj.optInt("position", i)
+            val indentLevel = obj.optInt("indentLevel", 0).coerceIn(0, ChecklistOrdering.MAX_INDENT_LEVEL)
             result.add(
                 ChecklistItemEntity(
                     id = id,
@@ -65,7 +67,8 @@ object NoteRevisionHelper {
                     text = text,
                     isChecked = checked,
                     position = position,
-                    updatedAtMs = nowMs
+                    updatedAtMs = nowMs,
+                    indentLevel = indentLevel
                 )
             )
         }

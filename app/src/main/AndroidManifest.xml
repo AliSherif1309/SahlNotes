@@ -128,6 +128,46 @@
             android:exported="false"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
 
+        <!-- Interactive Single-Note Home Screen Widget with live checkable checkboxes -->
+        <receiver
+            android:name=".widget.SahlSingleNoteWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_single_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_single_note_info" />
+        </receiver>
+
+        <service
+            android:name=".widget.SahlSingleNoteWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <activity
+            android:name=".widget.SingleNoteWidgetConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.SahlNotes">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- Slim 1x4 Quick-Capture Home Screen Widget (Note / Checklist / Voice / Camera OCR) -->
+        <receiver
+            android:name=".widget.SahlQuickCaptureWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_quick_bar_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick_capture_info" />
+        </receiver>
+
         <!-- Android Quick Settings Tile for instant new note capture -->
         <service
             android:name=".tile.SahlNotesQuickTileService"

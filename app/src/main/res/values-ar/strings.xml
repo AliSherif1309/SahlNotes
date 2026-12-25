@@ -346,4 +346,126 @@
     <string name="template_worklog_title">سجل المعدات والعمل</string>
     <string name="template_worklog_subtitle">الموقع والفحص والحالة والمتابعة</string>
     <string name="template_worklog_body">**الجهاز / المعدة:** \n**الموقع / القسم:** \n**الحالة:** سليم / يحتاج صيانة\n\n## الملاحظات والفحص\n- \n\n## المتابعة\n- \n\n#عمل</string>
+
+    <!-- v0.5.0 Theme & Appearance -->
+    <string name="settings_theme_section">المظهر</string>
+    <string name="theme_system">النظام</string>
+    <string name="theme_light">فاتح</string>
+    <string name="theme_dark">داكن</string>
+    <string name="settings_inline_quick_capture_title">شريط الإضافة السريعة المباشر</string>
+    <string name="settings_inline_quick_capture_subtitle">دوّن سطراً سريعاً أو الصق رابطاً مباشرة من الرئيسية دون فتح المحرر</string>
+    <string name="quick_capture_placeholder">ملاحظة سريعة أو الصق رابطاً…</string>
+    <string name="quick_capture_save">حفظ ملاحظة سريعة</string>
+    <string name="quick_capture_saved_toast">تم حفظ الملاحظة السريعة</string>
+
+    <!-- v0.5.0 Sort, Density & Combined Filters -->
+    <string name="sort_and_view_title">الترتيب والعرض</string>
+    <string name="sort_order_label">ترتيب حسب</string>
+    <string name="sort_edited">آخر تعديل</string>
+    <string name="sort_created">تاريخ الإنشاء</string>
+    <string name="sort_title">العنوان (أ–ي)</string>
+    <string name="sort_reminder">موعد التذكير</string>
+    <string name="card_density_label">كثافة البطاقات</string>
+    <string name="density_comfortable">مريح</string>
+    <string name="density_compact">مضغوط</string>
+    <string name="filter_color_label">تصفية حسب اللون</string>
+    <string name="filter_clear_all">مسح التصفيات</string>
+
+    <!-- v0.5.0 Multi-Select Batch Mode -->
+    <string name="batch_selected_fmt">تم تحديد %1$d</string>
+    <string name="batch_select_all">تحديد الكل</string>
+    <string name="batch_merge">دمج الملاحظات</string>
+    <string name="batch_merged_toast">تم الدمج في ملاحظة واحدة</string>
+    <string name="batch_moved_to_trash_toast">نُقل %1$d إلى سلة المهملات</string>
+    <string name="batch_archived_toast">تمت أرشفة %1$d ملاحظة</string>
+    <string name="batch_select_note">تحديد</string>
+
+    <!-- v0.5.0 Editor Formatting Toolbar, Undo/Redo, Find & Stats -->
+    <string name="format_undo">تراجع</string>
+    <string name="format_redo">إعادة</string>
+    <string name="format_bold">عريض</string>
+    <string name="format_italic">مائل</string>
+    <string name="format_heading">عنوان</string>
+    <string name="format_bullet">قائمة نقطية</string>
+    <string name="format_checklist">مهمة</string>
+    <string name="format_quote">اقتباس</string>
+    <string name="format_code">كود</string>
+    <string name="format_wikilink">رابط ملاحظة</string>
+    <string name="find_in_note">بحث داخل الملاحظة</string>
+    <string name="find_placeholder">ابحث في هذه الملاحظة…</string>
+    <string name="find_matches_fmt">%1$d / %2$d</string>
+    <string name="find_no_matches">٠ نتائج</string>
+    <string name="find_prev">النتيجة السابقة</string>
+    <string name="find_next">النتيجة التالية</string>
+    <string name="stats_words_read_fmt">%1$d كلمة · %2$d د قراءة</string>
+    <string name="stats_words_short_fmt">%1$d كلمة · أقل من دقيقة</string>
+
+    <!-- v0.5.0 Checklist Drag & Sub-items & Single-Item Handoff -->
+    <string name="checklist_drag_reorder">اسحب لإعادة الترتيب</string>
+    <string name="checklist_indent">عنصر فرعي</string>
+    <string name="checklist_outdent">إلغاء التفرع</string>
+    <string name="send_item_to_sahl_tasks">إرسال العنصر إلى سهل للمهام</string>
+
+    <!-- v0.5.0 Sketch Pad & Photo Annotation -->
+    <string name="sketch_add">رسم حر</string>
+    <string name="sketch_annotate_photo">تعديل بالرسم</string>
+    <string name="sketch_title">لوحة الرسم</string>
+    <string name="sketch_eraser">ممحاة</string>
+    <string name="sketch_pen">قلم</string>
+    <string name="sketch_clear">مسح الكل</string>
+    <string name="sketch_saved_toast">تم إرفاق الرسم بالملاحظة</string>
+
+    <!-- v0.5.0 Voice Speed & Timestamp Markers -->
+    <string name="voice_speed">سرعة التشغيل</string>
+    <string name="voice_add_marker">علامة زمنية</string>
+    <string name="voice_marker_added_toast">تمت إضافة علامة زمنية</string>
+    <string name="voice_markers_label">العلامات</string>
+
+    <!-- v0.5.0 Document Scanner & Auto-Indexed OCR -->
+    <string name="image_scan_document">مسح مستند</string>
+    <string name="doc_scan_title">ماسح المستندات</string>
+    <string name="doc_scan_original">أصلي</string>
+    <string name="doc_scan_crisp">ألوان واضحة</string>
+    <string name="doc_scan_bw">أبيض وأسود عالي التباين</string>
+    <string name="doc_scan_apply">حفظ وفهرسة النص</string>
+    <string name="ocr_indexed_badge">نص مفهرس</string>
+
+    <!-- v0.5.0 Backlinks & Custom Templates -->
+    <string name="backlinks_header_fmt">مرتبط من (%1$d)</string>
+    <string name="save_as_template">حفظ كقالب</string>
+    <string name="template_saved_toast">تم الحفظ في قوالبي</string>
+    <string name="templates_custom_section">قوالبي</string>
+    <string name="templates_builtin_section">القوالب الجاهزة</string>
+    <string name="template_delete">حذف القالب</string>
+
+    <!-- v0.5.0 Local Folder Sync & Conflict Resolution -->
+    <string name="folder_sync_section">المزامنة عبر مجلد محلي</string>
+    <string name="folder_sync_subtitle">زامن ملاحظاتك بين أجهزتك عبر Syncthing أو Nextcloud أو Sahl Sync دون حساب Google.</string>
+    <string name="folder_sync_pick">اختيار مجلد المزامنة</string>
+    <string name="folder_sync_connected_fmt">المجلد: %1$s</string>
+    <string name="folder_sync_peers_fmt">%1$d ملف مزامنة</string>
+    <string name="folder_sync_disconnect">فصل المجلد</string>
+    <string name="folder_sync_status_ok">تمت مزامنة المجلد</string>
+    <string name="folder_sync_status_no_access">فُقد إذن المجلد — اختره مجدداً</string>
+    <string name="folder_sync_done_toast">تمت مزامنة المجلد المحلي</string>
+    <string name="folder_sync_error_toast">تعذرت مزامنة المجلد</string>
+    <string name="sync_conflicts_banner_fmt">يوجد %1$d تعارض مزامنة يحتاج مراجعة</string>
+    <string name="sync_conflicts_review">مراجعة</string>
+    <string name="sync_conflicts_title">حل تعارضات المزامنة</string>
+    <string name="sync_conflict_local">هذا الجهاز</string>
+    <string name="sync_conflict_remote">الجهاز الآخر</string>
+    <string name="sync_conflict_keep_local">إبقاء المحلي</string>
+    <string name="sync_conflict_keep_remote">إبقاء البعيد</string>
+    <string name="sync_conflict_keep_both">إبقاء الاثنين</string>
+    <string name="sync_conflict_resolved_toast">تم حل التعارض</string>
+
+    <!-- v0.5.0 Interactive Single-Note Widget & 1x4 Quick-Capture Widget -->
+    <string name="widget_single_name">ملاحظة واحدة (سهل للملاحظات)</string>
+    <string name="widget_single_description">ثبّت ملاحظة أو قائمة مهام على الشاشة الرئيسية مع مربعات اختيار تفاعلية</string>
+    <string name="widget_single_pick_title">اختر ملاحظة لهذه الأداة</string>
+    <string name="widget_single_pick_empty">أنشئ ملاحظة أو قائمة غير مقفلة أولاً</string>
+    <string name="widget_single_not_found">الملاحظة غير متاحة. اضغط لفتح التطبيق.</string>
+    <string name="widget_quick_bar_name">إضافة سريعة (١×٤)</string>
+    <string name="widget_quick_bar_description">شريط سريع لإنشاء ملاحظة أو قائمة أو تسجيل صوتي أو مسح ضوئي بضغطة</string>
+    <string name="widget_quick_camera_ocr">مسح ضوئي OCR</string>
 </resources>

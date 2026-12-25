@@ -8,9 +8,14 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.sahl.notes.data.AppPrefs
+import com.sahl.notes.data.AppThemeMode
 import com.sahl.notes.data.NoteType
 import com.sahl.notes.media.VoicePlayerController
 import com.sahl.notes.notifications.SahlNotif
@@ -26,7 +31,7 @@ class MainActivity : FragmentActivity() {
 
     private val viewModel: NotesViewModel by viewModels {
         val app = application as SahlNotesApp
-        NotesViewModel.Factory(application, app.repository, app.cloudSyncManager)
+        NotesViewModel.Factory(application, app.repository, app.cloudSyncManager, app.folderSyncManager)
     }
 
     override fun attachBaseContext(newBase: Context) {
@@ -36,16 +41,21 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val bgInt = 0xFF0E1513.toInt()
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(bgInt),
-            navigationBarStyle = SystemBarStyle.dark(bgInt)
-        )
-
+        applyEdgeToEdgeForTheme(AppPrefs.isDarkTheme(this))
         handleDeepLinkIntent(intent)
 
         setContent {
-            SahlNotesTheme {
+            val themeMode by viewModel.themeMode.collectAsState()
+            val systemDark = isSystemInDarkTheme()
+            val isDark = when (themeMode) {
+                AppThemeMode.DARK -> true
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.SYSTEM -> systemDark
+            }
+            LaunchedEffect(isDark) {
+                applyEdgeToEdgeForTheme(isDark)
+            }
+            SahlNotesTheme(themeMode = themeMode) {
                 SahlNotesRoot(
                     viewModel = viewModel,
                     onLanguageChanged = { lang ->
@@ -54,6 +64,22 @@ class MainActivity : FragmentActivity() {
                     }
                 )
             }
+        }
+    }
+
+    private fun applyEdgeToEdgeForTheme(isDark: Boolean) {
+        if (isDark) {
+            val bg = 0xFF0E1513.toInt()
+            enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.dark(bg),
+                navigationBarStyle = SystemBarStyle.dark(bg)
+            )
+        } else {
+            val bg = 0xFFF4F1EA.toInt()
+            enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.light(bg, 0xFF0E1513.toInt()),
+                navigationBarStyle = SystemBarStyle.light(bg, 0xFF0E1513.toInt())
+            )
         }
     }
 
@@ -85,6 +111,7 @@ class MainActivity : FragmentActivity() {
                 SahlNotif.QUICK_CREATE_NOTE -> viewModel.createAndOpenNote(NoteType.TEXT)
                 SahlNotif.QUICK_CREATE_CHECKLIST -> viewModel.createAndOpenNote(NoteType.CHECKLIST)
                 SahlNotif.QUICK_CREATE_VOICE -> viewModel.createAndOpenNote(NoteType.TEXT, autoStartVoice = true)
+                SahlNotif.QUICK_CREATE_CAMERA_OCR -> viewModel.createAndOpenNote(NoteType.TEXT, autoStartCameraOcr = true)
             }
         }
     }

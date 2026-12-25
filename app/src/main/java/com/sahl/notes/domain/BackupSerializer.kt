@@ -2,6 +2,7 @@ package com.sahl.notes.domain
 
 import com.sahl.notes.data.AttachmentKind
 import com.sahl.notes.data.ChecklistItemEntity
+import com.sahl.notes.data.CustomTemplateEntity
 import com.sahl.notes.data.LabelEntity
 import com.sahl.notes.data.NoteAttachmentEntity
 import com.sahl.notes.data.NoteColor
@@ -19,16 +20,17 @@ data class BackupPayload(
     val checklistItems: List<ChecklistItemEntity>,
     val labels: List<LabelEntity>,
     val noteLabels: List<NoteLabelCrossRef>,
-    val attachments: List<NoteAttachmentEntity> = emptyList()
+    val attachments: List<NoteAttachmentEntity> = emptyList(),
+    val customTemplates: List<CustomTemplateEntity> = emptyList()
 ) {
     companion object {
-        const val SCHEMA_VERSION = 3
+        const val SCHEMA_VERSION = 4
         const val APP_ID = "com.sahl.notes"
     }
 }
 
 /**
- * Portable JSON backup serializer/deserializer for SahlNotes (schema v1 & v2).
+ * Portable JSON backup serializer/deserializer for SahlNotes (schema v1..v4).
  */
 object BackupSerializer {
 
@@ -58,6 +60,7 @@ object BackupSerializer {
                     put("reminderRepeat", n.reminderRepeat.name)
                     put("isPinnedToShade", n.isPinnedToShade)
                     put("isLocked", n.isLocked)
+                    if (n.ocrIndex.isNotEmpty()) put("ocrIndex", n.ocrIndex)
                 }
             )
         }
@@ -73,6 +76,7 @@ object BackupSerializer {
                     put("isChecked", item.isChecked)
                     put("position", item.position)
                     put("updatedAtMs", item.updatedAtMs)
+                    if (item.indentLevel > 0) put("indentLevel", item.indentLevel)
                 }
             )
         }
@@ -91,6 +95,7 @@ object BackupSerializer {
                     put("transcript", a.transcript)
                     put("createdAtMs", a.createdAtMs)
                     put("updatedAtMs", a.updatedAtMs)
+                    if (a.markersJson != "[]") put("markersJson", a.markersJson)
                 }
             )
         }
@@ -119,6 +124,23 @@ object BackupSerializer {
             )
         }
         root.put("noteLabels", refsArr)
+
+        val templatesArr = JSONArray()
+        payload.customTemplates.forEach { t ->
+            templatesArr.put(
+                JSONObject().apply {
+                    put("id", t.id)
+                    put("title", t.title)
+                    put("body", t.body)
+                    put("type", t.type.name)
+                    put("colorKey", t.colorKey)
+                    put("checklistJson", t.checklistJson)
+                    put("createdAtMs", t.createdAtMs)
+                    put("updatedAtMs", t.updatedAtMs)
+                }
+            )
+        }
+        root.put("customTemplates", templatesArr)
 
         return root.toString(2)
     }
@@ -158,7 +180,8 @@ object BackupSerializer {
                     reminderAtMs = reminderAt,
                     reminderRepeat = ReminderRepeat.fromString(o.optString("reminderRepeat", ReminderRepeat.NONE.name)),
                     isPinnedToShade = o.optBoolean("isPinnedToShade", false),
-                    isLocked = o.optBoolean("isLocked", false)
+                    isLocked = o.optBoolean("isLocked", false),
+                    ocrIndex = o.optString("ocrIndex", "")
                 )
             )
         }
@@ -179,7 +202,8 @@ object BackupSerializer {
                     text = o.optString("text", ""),
                     isChecked = o.optBoolean("isChecked", false),
                     position = o.optInt("position", i),
-                    updatedAtMs = o.optLong("updatedAtMs", exportedAtMs)
+                    updatedAtMs = o.optLong("updatedAtMs", exportedAtMs),
+                    indentLevel = o.optInt("indentLevel", 0).coerceIn(0, ChecklistOrdering.MAX_INDENT_LEVEL)
                 )
             )
         }
@@ -202,7 +226,8 @@ object BackupSerializer {
                     durationMs = o.optLong("durationMs", 0L),
                     transcript = o.optString("transcript", ""),
                     createdAtMs = o.optLong("createdAtMs", exportedAtMs),
-                    updatedAtMs = o.optLong("updatedAtMs", exportedAtMs)
+                    updatedAtMs = o.optLong("updatedAtMs", exportedAtMs),
+                    markersJson = o.optString("markersJson", "[]")
                 )
             )
         }
@@ -237,6 +262,27 @@ object BackupSerializer {
             }
         }
 
+        val customTemplates = mutableListOf<CustomTemplateEntity>()
+        val templatesArr = root.optJSONArray("customTemplates") ?: JSONArray()
+        for (i in 0 until templatesArr.length()) {
+            val o = templatesArr.getJSONObject(i)
+            val id = o.optString("id").trim()
+            val title = o.optString("title", "").trim()
+            if (id.isEmpty() || title.isEmpty()) continue
+            customTemplates.add(
+                CustomTemplateEntity(
+                    id = id,
+                    title = title,
+                    body = o.optString("body", ""),
+                    type = NoteType.fromString(o.optString("type", NoteType.TEXT.name)),
+                    colorKey = NoteColor.fromKey(o.optString("colorKey", NoteColor.DEFAULT.key)).key,
+                    checklistJson = o.optString("checklistJson", "[]"),
+                    createdAtMs = o.optLong("createdAtMs", exportedAtMs),
+                    updatedAtMs = o.optLong("updatedAtMs", exportedAtMs)
+                )
+            )
+        }
+
         return BackupPayload(
             schemaVersion = schemaVersion,
             exportedAtMs = exportedAtMs,
@@ -244,7 +290,8 @@ object BackupSerializer {
             checklistItems = checklistItems,
             labels = labels,
             noteLabels = noteLabels.distinct(),
-            attachments = attachments
+            attachments = attachments,
+            customTemplates = customTemplates
         )
     }
 }

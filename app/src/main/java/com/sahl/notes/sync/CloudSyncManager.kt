@@ -638,7 +638,8 @@ class CloudSyncManager(
                         localLabels = localLabels,
                         remoteNotes = remoteNotes,
                         remoteLabels = remoteLabels,
-                        pushAllLocal = true
+                        pushAllLocal = true,
+                        lastSyncedAtMs = prefs.getLong(KEY_LAST_SYNC_AT, 0L)
                     )
                     if (plan.hasLocalChanges) {
                         repository.applyCloudMergePlan(plan, pendingNoteLabelIds)

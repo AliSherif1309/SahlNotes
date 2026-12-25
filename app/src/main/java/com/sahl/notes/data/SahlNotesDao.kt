@@ -166,7 +166,7 @@ interface SahlNotesDao {
         UPDATE notes
         SET deleted = 1, isPinned = 0, isArchived = 0, isTrashed = 1,
             reminderAtMs = NULL, reminderRepeat = 'NONE', isPinnedToShade = 0,
-            isLocked = 0, updatedAtMs = :nowMs
+            isLocked = 0, ocrIndex = '', updatedAtMs = :nowMs
         WHERE id = :noteId
         """
     )
@@ -221,6 +221,71 @@ interface SahlNotesDao {
 
     @Query("DELETE FROM note_revisions WHERE noteId = :noteId")
     suspend fun deleteRevisionsForNote(noteId: String)
+
+    // ---- Custom User Templates ----
+
+    @Query("SELECT * FROM custom_templates ORDER BY updatedAtMs DESC")
+    fun observeCustomTemplates(): Flow<List<CustomTemplateEntity>>
+
+    @Query("SELECT * FROM custom_templates ORDER BY updatedAtMs DESC")
+    suspend fun getCustomTemplates(): List<CustomTemplateEntity>
+
+    @Query("SELECT * FROM custom_templates WHERE id = :templateId LIMIT 1")
+    suspend fun getCustomTemplateById(templateId: String): CustomTemplateEntity?
+
+    @Upsert
+    suspend fun upsertCustomTemplate(template: CustomTemplateEntity)
+
+    @Upsert
+    suspend fun upsertCustomTemplates(templates: List<CustomTemplateEntity>)
+
+    @Query("DELETE FROM custom_templates WHERE id = :templateId")
+    suspend fun deleteCustomTemplate(templateId: String)
+
+    // ---- Sync Conflicts ----
+
+    @Query("SELECT * FROM sync_conflicts ORDER BY detectedAtMs DESC")
+    fun observeSyncConflicts(): Flow<List<SyncConflictEntity>>
+
+    @Query("SELECT * FROM sync_conflicts ORDER BY detectedAtMs DESC")
+    suspend fun getSyncConflicts(): List<SyncConflictEntity>
+
+    @Query("SELECT * FROM sync_conflicts WHERE id = :conflictId LIMIT 1")
+    suspend fun getSyncConflictById(conflictId: String): SyncConflictEntity?
+
+    @Upsert
+    suspend fun upsertSyncConflict(conflict: SyncConflictEntity)
+
+    @Query("DELETE FROM sync_conflicts WHERE id = :conflictId")
+    suspend fun deleteSyncConflict(conflictId: String)
+
+    @Query("DELETE FROM sync_conflicts WHERE noteId = :noteId")
+    suspend fun deleteSyncConflictsForNote(noteId: String)
+
+    // ---- Room FTS4 Full-Text Search ----
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFtsEntry(entry: NoteSearchFtsEntity)
+
+    @Query("DELETE FROM note_search_fts WHERE noteId = :noteId")
+    suspend fun deleteFtsEntry(noteId: String)
+
+    @Query("DELETE FROM note_search_fts")
+    suspend fun clearFtsIndex()
+
+    @Query("SELECT DISTINCT noteId FROM note_search_fts WHERE normalizedText MATCH :matchQuery")
+    suspend fun searchNoteIdsFts(matchQuery: String): List<String>
+
+    @Query("SELECT COUNT(*) FROM note_search_fts")
+    suspend fun countFtsEntries(): Int
+
+    @Transaction
+    suspend fun replaceFtsEntry(noteId: String, normalizedText: String) {
+        deleteFtsEntry(noteId)
+        if (normalizedText.isNotBlank()) {
+            insertFtsEntry(NoteSearchFtsEntity(noteId = noteId, normalizedText = normalizedText))
+        }
+    }
 
     @Transaction
     suspend fun replaceChecklistItems(noteId: String, items: List<ChecklistItemEntity>) {

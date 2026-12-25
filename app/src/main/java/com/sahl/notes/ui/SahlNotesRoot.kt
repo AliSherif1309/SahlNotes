@@ -1,5 +1,8 @@
 package com.sahl.notes.ui
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -59,9 +62,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
-import android.content.Context
-import android.content.ContextWrapper
-import android.widget.Toast
 import androidx.fragment.app.FragmentActivity
 import com.sahl.notes.BuildConfig
 import com.sahl.notes.R
@@ -70,20 +70,20 @@ import com.sahl.notes.data.NoteWithDetails
 import com.sahl.notes.data.SahlTasksHandoff
 import com.sahl.notes.export.NotePdfExporter
 import com.sahl.notes.security.BiometricVault
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import com.sahl.notes.ui.theme.EmeraldBackground
 import com.sahl.notes.ui.theme.EmeraldBanner
 import com.sahl.notes.ui.theme.EmeraldBorder
 import com.sahl.notes.ui.theme.EmeraldDeep
 import com.sahl.notes.ui.theme.EmeraldSoft
 import com.sahl.notes.ui.theme.EmeraldSurface
 import com.sahl.notes.ui.theme.GoldAccent
-import com.sahl.notes.ui.theme.TextMuted
+import com.sahl.notes.ui.theme.GoldButtonFill
+import com.sahl.notes.ui.theme.LocalSahlPalette
 import com.sahl.notes.ui.theme.TextPrimary
 import com.sahl.notes.ui.theme.TextSecondary
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SahlNotesRoot(
@@ -99,9 +99,13 @@ fun SahlNotesRoot(
     val screen by viewModel.screen.collectAsState()
     val labels by viewModel.labels.collectAsState()
     val currentLanguage by viewModel.language.collectAsState()
+    val currentThemeMode by viewModel.themeMode.collectAsState()
     val gentleRemembrance by viewModel.gentleRemembranceEnabled.collectAsState()
     val stickyQuickAdd by viewModel.stickyQuickAddEnabled.collectAsState()
+    val inlineQuickCapture by viewModel.inlineQuickCaptureEnabled.collectAsState()
     val cloudSyncStatus by viewModel.cloudSyncStatus.collectAsState()
+    val folderSyncStatus by viewModel.folderSyncStatus.collectAsState()
+    val syncConflicts by viewModel.syncConflicts.collectAsState()
     val updaterState by viewModel.updaterState.collectAsState()
 
     fun Context.findFragmentActivity(): FragmentActivity? {
@@ -167,7 +171,6 @@ fun SahlNotesRoot(
         }
     }
 
-    // Exact 5-second Undo Snackbar handler
     LaunchedEffect(Unit) {
         viewModel.snackbarEvents.collect { notice ->
             snackbarHostState.currentSnackbarData?.dismiss()
@@ -189,7 +192,6 @@ fun SahlNotesRoot(
         }
     }
 
-    // Ensure navigation drawer never lingers open when moving to a detail/settings screen
     LaunchedEffect(screen) {
         if (screen !is ScreenRoute.Home && drawerState.isOpen) {
             drawerState.close()
@@ -239,7 +241,7 @@ fun SahlNotesRoot(
                             Text(
                                 text = "${stringResource(R.string.drawer_tagline)} · v${BuildConfig.VERSION_NAME}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = GoldAccent
+                                color = GoldButtonFill
                             )
                         }
                         IconButton(
@@ -268,112 +270,110 @@ fun SahlNotesRoot(
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-
-                    NavigationDrawerItem(
-                        label = { Text(stringResource(R.string.nav_notes)) },
-                        icon = { Icon(Icons.Rounded.Description, contentDescription = null) },
-                        selected = screen is ScreenRoute.Home &&
-                            homeState.destination == NavDestination.NOTES &&
-                            homeState.filter !is NotesFilter.Label,
-                        onClick = {
-                            scope.launch { drawerState.close() }
-                            viewModel.selectFilter(NotesFilter.All)
-                        },
-                        colors = drawerItemColors,
-                        shape = RoundedCornerShape(14.dp)
-                    )
-
-                    NavigationDrawerItem(
-                        label = { Text(stringResource(R.string.nav_labels)) },
-                        icon = { Icon(Icons.AutoMirrored.Rounded.Label, contentDescription = null) },
-                        selected = screen is ScreenRoute.Labels,
-                        onClick = {
-                            scope.launch { drawerState.close() }
-                            viewModel.openLabelsScreen()
-                        },
-                        colors = drawerItemColors,
-                        shape = RoundedCornerShape(14.dp)
-                    )
-
-                    // Direct Label shortcuts inside drawer
-                    if (labels.isNotEmpty()) {
-                        labels.forEach { label ->
-                            val isSelected = screen is ScreenRoute.Home &&
+                        NavigationDrawerItem(
+                            label = { Text(stringResource(R.string.nav_notes)) },
+                            icon = { Icon(Icons.Rounded.Description, contentDescription = null) },
+                            selected = screen is ScreenRoute.Home &&
                                 homeState.destination == NavDestination.NOTES &&
-                                (homeState.filter as? NotesFilter.Label)?.labelId == label.id
-                            NavigationDrawerItem(
-                                label = {
-                                    Text(
-                                        text = label.name,
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            textDirection = TextDirection.Content
+                                homeState.filterState.labelIds.isEmpty(),
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                viewModel.selectFilter(NotesFilter.All)
+                            },
+                            colors = drawerItemColors,
+                            shape = RoundedCornerShape(14.dp)
+                        )
+
+                        NavigationDrawerItem(
+                            label = { Text(stringResource(R.string.nav_labels)) },
+                            icon = { Icon(Icons.AutoMirrored.Rounded.Label, contentDescription = null) },
+                            selected = screen is ScreenRoute.Labels,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                viewModel.openLabelsScreen()
+                            },
+                            colors = drawerItemColors,
+                            shape = RoundedCornerShape(14.dp)
+                        )
+
+                        if (labels.isNotEmpty()) {
+                            labels.forEach { label ->
+                                val isSelected = screen is ScreenRoute.Home &&
+                                    homeState.destination == NavDestination.NOTES &&
+                                    label.id in homeState.filterState.labelIds
+                                NavigationDrawerItem(
+                                    label = {
+                                        Text(
+                                            text = label.name,
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                textDirection = TextDirection.Content
+                                            )
                                         )
-                                    )
-                                },
-                                icon = {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.Label,
-                                        contentDescription = null
-                                    )
-                                },
-                                selected = isSelected,
-                                onClick = {
-                                    scope.launch { drawerState.close() }
-                                    viewModel.selectFilter(NotesFilter.Label(label.id))
-                                },
-                                colors = drawerItemColors,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.padding(start = 12.dp)
-                            )
+                                    },
+                                    icon = {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.Label,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    selected = isSelected,
+                                    onClick = {
+                                        scope.launch { drawerState.close() }
+                                        viewModel.selectFilter(NotesFilter.Label(label.id))
+                                    },
+                                    colors = drawerItemColors,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.padding(start = 12.dp)
+                                )
+                            }
                         }
-                    }
 
-                    HorizontalDivider(
-                        color = EmeraldBorder.copy(alpha = 0.6f),
-                        modifier = Modifier.padding(vertical = 6.dp)
-                    )
+                        HorizontalDivider(
+                            color = EmeraldBorder.copy(alpha = 0.6f),
+                            modifier = Modifier.padding(vertical = 6.dp)
+                        )
 
-                    NavigationDrawerItem(
-                        label = { Text(stringResource(R.string.nav_archive)) },
-                        icon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
-                        selected = screen is ScreenRoute.Home && homeState.destination == NavDestination.ARCHIVE,
-                        onClick = {
-                            scope.launch { drawerState.close() }
-                            viewModel.selectDestination(NavDestination.ARCHIVE)
-                        },
-                        colors = drawerItemColors,
-                        shape = RoundedCornerShape(14.dp)
-                    )
+                        NavigationDrawerItem(
+                            label = { Text(stringResource(R.string.nav_archive)) },
+                            icon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
+                            selected = screen is ScreenRoute.Home && homeState.destination == NavDestination.ARCHIVE,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                viewModel.selectDestination(NavDestination.ARCHIVE)
+                            },
+                            colors = drawerItemColors,
+                            shape = RoundedCornerShape(14.dp)
+                        )
 
-                    NavigationDrawerItem(
-                        label = { Text(stringResource(R.string.nav_trash)) },
-                        icon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
-                        selected = screen is ScreenRoute.Home && homeState.destination == NavDestination.TRASH,
-                        onClick = {
-                            scope.launch { drawerState.close() }
-                            viewModel.selectDestination(NavDestination.TRASH)
-                        },
-                        colors = drawerItemColors,
-                        shape = RoundedCornerShape(14.dp)
-                    )
+                        NavigationDrawerItem(
+                            label = { Text(stringResource(R.string.nav_trash)) },
+                            icon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
+                            selected = screen is ScreenRoute.Home && homeState.destination == NavDestination.TRASH,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                viewModel.selectDestination(NavDestination.TRASH)
+                            },
+                            colors = drawerItemColors,
+                            shape = RoundedCornerShape(14.dp)
+                        )
 
-                    HorizontalDivider(
-                        color = EmeraldBorder.copy(alpha = 0.6f),
-                        modifier = Modifier.padding(vertical = 6.dp)
-                    )
+                        HorizontalDivider(
+                            color = EmeraldBorder.copy(alpha = 0.6f),
+                            modifier = Modifier.padding(vertical = 6.dp)
+                        )
 
-                    NavigationDrawerItem(
-                        label = { Text(stringResource(R.string.nav_settings)) },
-                        icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
-                        selected = screen is ScreenRoute.Settings,
-                        onClick = {
-                            scope.launch { drawerState.close() }
-                            viewModel.openSettingsScreen()
-                        },
-                        colors = drawerItemColors,
-                        shape = RoundedCornerShape(14.dp)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
+                        NavigationDrawerItem(
+                            label = { Text(stringResource(R.string.nav_settings)) },
+                            icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                            selected = screen is ScreenRoute.Settings,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                viewModel.openSettingsScreen()
+                            },
+                            colors = drawerItemColors,
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
                 }
             }
@@ -388,13 +388,20 @@ fun SahlNotesRoot(
                         onReturnToNotes = { viewModel.selectDestination(NavDestination.NOTES) },
                         onSearchChange = viewModel::updateSearchQuery,
                         onToggleGridView = viewModel::toggleGridView,
-                        onSelectFilter = viewModel::selectFilter,
+                        onSelectSortOrder = viewModel::setSortOrder,
+                        onSelectCardDensity = viewModel::setCardDensity,
+                        onToggleSmartFilter = viewModel::toggleSmartFilter,
+                        onSetColorFilter = viewModel::setColorFilter,
+                        onToggleLabelFilter = viewModel::toggleLabelFilter,
+                        onClearAllFilters = viewModel::clearAllFilters,
                         onSelectHashtag = viewModel::selectHashtagFilter,
                         onOpenNote = ::openNoteRespectingLock,
-                        onCreateNote = viewModel::createAndOpenNote,
-                        onCreateFromTemplate = { templateId ->
-                            viewModel.createFromTemplate(context, templateId)
-                        },
+                        onCreateNote = { type -> viewModel.createAndOpenNote(type) },
+                        onQuickCaptureInline = { text -> viewModel.quickCaptureInline(text) },
+                        onCreateFromTemplate = { templateId -> viewModel.createFromTemplate(context, templateId) },
+                        onCreateFromCustomTemplate = viewModel::createFromCustomTemplate,
+                        onDeleteCustomTemplate = viewModel::deleteCustomTemplate,
+                        onToggleChecklistItem = viewModel::toggleChecklistItemOnCard,
                         onTogglePin = viewModel::togglePin,
                         onTogglePinToShade = viewModel::setPinnedToShade,
                         onToggleLock = ::toggleLockFromHome,
@@ -418,13 +425,20 @@ fun SahlNotesRoot(
                                 }
                             }
                         },
-                        onSendToSahlTasks = { entry ->
-                            SahlTasksHandoff.sendToSahlTasks(context, entry)
-                        },
+                        onSendToSahlTasks = { entry -> SahlTasksHandoff.sendToSahlTasks(context, entry) },
                         onMoveToTrash = { noteId -> viewModel.moveToTrash(noteId) },
                         onRestoreNote = { noteId -> viewModel.restoreFromTrash(noteId) },
                         onDeleteForever = { noteId -> viewModel.deleteForever(noteId) },
-                        onEmptyTrash = viewModel::emptyTrash
+                        onEmptyTrash = viewModel::emptyTrash,
+                        onBatchPin = viewModel::batchSetPinned,
+                        onBatchColor = viewModel::batchSetColor,
+                        onBatchAddLabel = viewModel::batchAddLabel,
+                        onBatchArchive = viewModel::batchSetArchived,
+                        onBatchTrash = viewModel::batchMoveToTrash,
+                        onMergeNotes = { ids -> viewModel.mergeSelectedNotes(ids) },
+                        onResolveConflictKeepLocal = viewModel::resolveConflictKeepLocal,
+                        onResolveConflictKeepRemote = viewModel::resolveConflictKeepRemote,
+                        onResolveConflictKeepBoth = viewModel::resolveConflictKeepBoth
                     )
                 }
 
@@ -433,6 +447,7 @@ fun SahlNotesRoot(
                         noteId = current.noteId,
                         isNewlyCreated = current.isNewlyCreated,
                         autoStartVoice = current.autoStartVoice,
+                        autoStartCameraOcr = current.autoStartCameraOcr,
                         viewModel = viewModel,
                         allLabels = labels,
                         onSelectHashtag = viewModel::selectHashtagFilter,
@@ -456,16 +471,29 @@ fun SahlNotesRoot(
 
                 ScreenRoute.Settings -> {
                     SettingsScreen(
+                        currentThemeMode = currentThemeMode,
                         gentleRemembranceEnabled = gentleRemembrance,
                         stickyQuickAddEnabled = stickyQuickAdd,
+                        inlineQuickCaptureEnabled = inlineQuickCapture,
                         cloudSyncStatus = cloudSyncStatus,
+                        folderSyncStatus = folderSyncStatus,
+                        syncConflicts = syncConflicts,
                         currentLanguage = currentLanguage,
                         updaterState = updaterState,
+                        onSelectThemeMode = viewModel::setThemeMode,
                         onToggleGentleRemembrance = viewModel::setGentleRemembrance,
                         onToggleStickyQuickAdd = viewModel::setStickyQuickAddEnabled,
+                        onToggleInlineQuickCapture = viewModel::setInlineQuickCaptureEnabled,
                         onSignInWithGoogle = viewModel::signInWithGoogle,
                         onSyncNow = viewModel::syncNow,
                         onSignOut = viewModel::signOut,
+                        onPickSyncFolderIntent = viewModel::folderSyncPickIntent,
+                        onSyncFolderPicked = viewModel::onSyncFolderPicked,
+                        onFolderSyncNow = viewModel::folderSyncNow,
+                        onDisconnectSyncFolder = viewModel::disconnectSyncFolder,
+                        onResolveConflictKeepLocal = viewModel::resolveConflictKeepLocal,
+                        onResolveConflictKeepRemote = viewModel::resolveConflictKeepRemote,
+                        onResolveConflictKeepBoth = viewModel::resolveConflictKeepBoth,
                         onSelectLanguage = onLanguageChanged,
                         onExportBackupJson = viewModel::exportBackupJson,
                         onImportBackupJson = viewModel::importBackupJson,
@@ -476,12 +504,11 @@ fun SahlNotesRoot(
                 }
             }
 
-            // Close open Navigation Drawer first on system Back before anything else
             BackHandler(enabled = drawerState.isOpen) {
                 scope.launch { drawerState.close() }
             }
 
-            // Floating Undo Snackbar sitting safely above navigation bar / dual FAB bar
+            val bannerInk = LocalSahlPalette.current.bannerInk
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier
@@ -496,8 +523,8 @@ fun SahlNotesRoot(
                 Snackbar(
                     snackbarData = data,
                     containerColor = EmeraldBanner,
-                    contentColor = TextPrimary,
-                    actionColor = GoldAccent,
+                    contentColor = bannerInk,
+                    actionColor = GoldButtonFill,
                     shape = RoundedCornerShape(16.dp)
                 )
             }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaRecorder
 import android.os.Build
 import java.io.File
+import kotlin.math.sqrt
 
 data class RecordedVoiceClip(
     val relativePath: String,
@@ -11,7 +12,8 @@ data class RecordedVoiceClip(
 )
 
 /**
- * Lightweight offline AAC/M4A voice recorder backed by Android MediaRecorder.
+ * Lightweight offline AAC/M4A voice recorder backed by Android MediaRecorder,
+ * with live normalized amplitude sampling for real-time waveform bars.
  */
 class VoiceRecorderHelper {
     private var recorder: MediaRecorder? = null
@@ -21,6 +23,14 @@ class VoiceRecorderHelper {
 
     val isRecording: Boolean
         get() = recorder != null
+
+    /** Returns normalized mic loudness in `0f..1f` for live waveform visualization. */
+    fun readNormalizedAmplitude(): Float {
+        val mr = recorder ?: return 0f
+        val raw = runCatching { mr.maxAmplitude }.getOrDefault(0).coerceIn(0, 32767)
+        val linear = raw / 32767f
+        return sqrt(linear).coerceIn(0.06f, 1f)
+    }
 
     fun start(context: Context): Boolean {
         if (recorder != null) return false

@@ -15,12 +15,50 @@ enum class AppLanguage(val code: String) {
     }
 }
 
+enum class AppThemeMode(val code: String) {
+    SYSTEM("system"),
+    LIGHT("light"),
+    DARK("dark");
+
+    companion object {
+        fun fromCode(code: String?): AppThemeMode =
+            entries.firstOrNull { it.code == code } ?: SYSTEM
+    }
+}
+
+enum class NoteSortOrder(val code: String) {
+    EDITED_DESC("edited_desc"),
+    CREATED_DESC("created_desc"),
+    TITLE_ASC("title_asc"),
+    REMINDER_ASC("reminder_asc");
+
+    companion object {
+        fun fromCode(code: String?): NoteSortOrder =
+            entries.firstOrNull { it.code == code } ?: EDITED_DESC
+    }
+}
+
+enum class CardDensity(val code: String) {
+    COMFORTABLE("comfortable"),
+    COMPACT("compact");
+
+    companion object {
+        fun fromCode(code: String?): CardDensity =
+            entries.firstOrNull { it.code == code } ?: COMFORTABLE
+    }
+}
+
 object AppPrefs {
     private const val PREFS_NAME = "sahl_notes_prefs"
     private const val KEY_GENTLE_REMEMBRANCE = "gentle_remembrance"
     private const val KEY_STICKY_QUICK_ADD = "sticky_quick_add_shade"
     private const val KEY_GRID_VIEW = "grid_view"
     private const val KEY_LANGUAGE = "language"
+    private const val KEY_THEME_MODE = "theme_mode"
+    private const val KEY_SORT_ORDER = "sort_order"
+    private const val KEY_CARD_DENSITY = "card_density"
+    private const val KEY_INLINE_QUICK_CAPTURE = "inline_quick_capture"
+    private const val KEY_SINGLE_WIDGET_NOTE_PREFIX = "single_widget_note_"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -51,6 +89,52 @@ object AppPrefs {
 
     fun setLanguage(context: Context, language: AppLanguage) {
         prefs(context).edit().putString(KEY_LANGUAGE, language.code).apply()
+    }
+
+    fun getThemeMode(context: Context): AppThemeMode =
+        AppThemeMode.fromCode(prefs(context).getString(KEY_THEME_MODE, AppThemeMode.SYSTEM.code))
+
+    fun setThemeMode(context: Context, mode: AppThemeMode) {
+        prefs(context).edit().putString(KEY_THEME_MODE, mode.code).apply()
+    }
+
+    fun isDarkTheme(context: Context): Boolean = when (getThemeMode(context)) {
+        AppThemeMode.DARK -> true
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.SYSTEM ->
+            (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    }
+
+    fun getSortOrder(context: Context): NoteSortOrder =
+        NoteSortOrder.fromCode(prefs(context).getString(KEY_SORT_ORDER, NoteSortOrder.EDITED_DESC.code))
+
+    fun setSortOrder(context: Context, order: NoteSortOrder) {
+        prefs(context).edit().putString(KEY_SORT_ORDER, order.code).apply()
+    }
+
+    fun getCardDensity(context: Context): CardDensity =
+        CardDensity.fromCode(prefs(context).getString(KEY_CARD_DENSITY, CardDensity.COMFORTABLE.code))
+
+    fun setCardDensity(context: Context, density: CardDensity) {
+        prefs(context).edit().putString(KEY_CARD_DENSITY, density.code).apply()
+    }
+
+    fun isInlineQuickCaptureEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_INLINE_QUICK_CAPTURE, false)
+
+    fun setInlineQuickCaptureEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_INLINE_QUICK_CAPTURE, enabled).apply()
+    }
+
+    fun getSingleWidgetNoteId(context: Context, widgetId: Int): String? =
+        prefs(context).getString("$KEY_SINGLE_WIDGET_NOTE_PREFIX$widgetId", null)?.takeIf { it.isNotBlank() }
+
+    fun setSingleWidgetNoteId(context: Context, widgetId: Int, noteId: String) {
+        prefs(context).edit().putString("$KEY_SINGLE_WIDGET_NOTE_PREFIX$widgetId", noteId).apply()
+    }
+
+    fun clearSingleWidgetNoteId(context: Context, widgetId: Int) {
+        prefs(context).edit().remove("$KEY_SINGLE_WIDGET_NOTE_PREFIX$widgetId").apply()
     }
 
     fun wrapContext(base: Context): Context {
