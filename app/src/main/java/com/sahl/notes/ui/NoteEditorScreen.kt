@@ -704,6 +704,10 @@ fun NoteEditorScreen(
     }
 
     fun applyUndo() {
+        val live = EditorUndoSnapshot(title, body, checklistItems)
+        if (undoManager.currentSnapshot != live) {
+            undoManager.push(live)
+        }
         val prev = undoManager.undo() ?: return
         suppressUndoPush = true
         title = prev.title
@@ -2060,12 +2064,16 @@ fun NoteEditorScreen(
                     .imePadding()
             ) {
                 // Floating Formatting & Undo/Redo Toolbar
-                val showFmtToolbar = remember(undoVersion, noteType, isPreviewMode) {
-                    !isPreviewMode && (noteType == NoteType.TEXT || undoManager.canUndo || undoManager.canRedo)
+                val liveUndoSnapshot = EditorUndoSnapshot(title, body, checklistItems)
+                val canUndoNow = remember(undoVersion, title, body, checklistItems) {
+                    undoManager.canUndoWithLive(liveUndoSnapshot)
+                }
+                val showFmtToolbar = remember(undoVersion, canUndoNow, noteType, isPreviewMode) {
+                    !isPreviewMode && (noteType == NoteType.TEXT || canUndoNow || undoManager.canRedo)
                 }
                 if (showFmtToolbar) {
                     EditorFormattingToolbar(
-                        canUndo = undoVersion >= 0 && undoManager.canUndo,
+                        canUndo = undoVersion >= 0 && canUndoNow,
                         canRedo = undoVersion >= 0 && undoManager.canRedo,
                         showMarkdownButtons = noteType == NoteType.TEXT,
                         onUndo = ::applyUndo,
