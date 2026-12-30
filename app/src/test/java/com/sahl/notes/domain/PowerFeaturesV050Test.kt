@@ -66,20 +66,53 @@ class PowerFeaturesV050Test {
     }
 
     @Test
+    fun markdownFormatter_unwrapsWhenMarkersAreInsideSelection() {
+        val unboldInside = MarkdownFormatter.applyFormat("Hello **world**", 6, 15, MarkdownFormatAction.BOLD)
+        assertEquals("Hello world", unboldInside.text)
+        assertEquals(6, unboldInside.selectionStart)
+        assertEquals(11, unboldInside.selectionEnd)
+
+        val unwikiInside = MarkdownFormatter.applyFormat("See [[Project]]", 4, 15, MarkdownFormatAction.WIKI_LINK)
+        assertEquals("See Project", unwikiInside.text)
+        assertEquals(4, unwikiInside.selectionStart)
+        assertEquals(11, unwikiInside.selectionEnd)
+    }
+
+    @Test
     fun editorUndoManager_tracksUndoAndRedoCleanly() {
         val mgr = EditorUndoManager<String>(maxHistory = 5)
         mgr.reset("v0")
         assertFalse(mgr.canUndo)
+        assertFalse(mgr.canUndoWithLive("v0"))
+        assertTrue(mgr.canUndoWithLive("v0-typing"))
+
+        // Simulate immediate undo before debounce pushes the live text
+        mgr.push("v0-typing")
+        assertEquals("v0", mgr.undo())
+        assertTrue(mgr.canRedo)
+        assertEquals("v0-typing", mgr.redo())
+
         mgr.push("v1")
         mgr.push("v2")
         assertTrue(mgr.canUndo)
         assertEquals("v1", mgr.undo())
         assertTrue(mgr.canRedo)
-        assertEquals("v0", mgr.undo())
+        assertEquals("v0-typing", mgr.undo())
         assertEquals("v1", mgr.redo())
         mgr.push("v3")
         assertFalse(mgr.canRedo)
         assertEquals("v1", mgr.undo())
+    }
+
+    @Test
+    fun editorUndoManager_respectsMaxHistoryBound() {
+        val mgr = EditorUndoManager<Int>(maxHistory = 3)
+        mgr.reset(0)
+        for (i in 1..6) mgr.push(i)
+        assertEquals(5, mgr.undo())
+        assertEquals(4, mgr.undo())
+        assertEquals(3, mgr.undo())
+        assertFalse(mgr.canUndo)
     }
 
     @Test

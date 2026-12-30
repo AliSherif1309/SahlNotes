@@ -69,11 +69,19 @@ object MarkdownFormatter {
         val before = text.substring(0, start)
         val selected = text.substring(start, end)
         val after = text.substring(end)
-        // Toggle off if already wrapped
+        // Toggle off if already wrapped (either around or inside selection)
         if (selected.isNotEmpty() && before.endsWith(prefix) && after.startsWith(suffix)) {
             val newText = before.dropLast(prefix.length) + selected + after.drop(suffix.length)
             val newStart = start - prefix.length
             return FormattedTextResult(newText, newStart, newStart + selected.length)
+        }
+        if (selected.length > prefix.length + suffix.length &&
+            selected.startsWith(prefix) &&
+            selected.endsWith(suffix)
+        ) {
+            val inner = selected.substring(prefix.length, selected.length - suffix.length)
+            val newText = "$before$inner$after"
+            return FormattedTextResult(newText, start, start + inner.length)
         }
         val newText = "$before$prefix$selected$suffix$after"
         val cursorStart = start + prefix.length
@@ -133,6 +141,9 @@ class EditorUndoManager<T>(private val maxHistory: Int = 50) {
 
     val canUndo: Boolean get() = undoStack.isNotEmpty()
     val canRedo: Boolean get() = redoStack.isNotEmpty()
+    val currentSnapshot: T? get() = current
+
+    fun canUndoWithLive(live: T): Boolean = undoStack.isNotEmpty() || (current != null && current != live)
 
     fun reset(initial: T) {
         undoStack.clear()

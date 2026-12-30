@@ -54,7 +54,9 @@ import com.sahl.notes.widget.SahlNotesWidgetProvider
 import com.sahl.notes.widget.SahlSingleNoteWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -186,6 +188,7 @@ class NotesViewModel(
     private val _updaterState = MutableStateFlow<UpdaterUiState>(UpdaterUiState.Idle)
     private val _snackbarEvents = Channel<SnackbarNotice>(Channel.BUFFERED)
     private val _unlockedNoteIds = MutableStateFlow<Set<String>>(emptySet())
+    private val pendingSaveJobs = ConcurrentHashMap<String, Job>()
 
     val screen: StateFlow<ScreenRoute> = _screen.asStateFlow()
     val language: StateFlow<AppLanguage> = _language.asStateFlow()
@@ -776,7 +779,9 @@ class NotesViewModel(
         _unlockedNoteIds.value = _unlockedNoteIds.value - noteId
         _screen.value = ScreenRoute.Home
         if (isNewlyCreated) {
+            val saveJob = pendingSaveJobs[noteId]
             viewModelScope.launch(Dispatchers.IO) {
+                saveJob?.join()
                 repository.deleteEmptyNoteIfUnused(noteId)
             }
         }
@@ -792,7 +797,9 @@ class NotesViewModel(
         isArchived: Boolean,
         checklistItems: List<ChecklistItemEntity>
     ) {
-        viewModelScope.launch(Dispatchers.IO) {
+        val previous = pendingSaveJobs[noteId]
+        val job = viewModelScope.launch(Dispatchers.IO) {
+            previous?.join()
             repository.saveNoteDraft(
                 noteId = noteId,
                 title = title,
@@ -808,6 +815,8 @@ class NotesViewModel(
                 SahlNotif.postPinnedToShade(getApplication(), updated)
             }
         }
+        pendingSaveJobs[noteId] = job
+        job.invokeOnCompletion { pendingSaveJobs.remove(noteId, job) }
     }
 
     fun setReminder(noteId: String, triggerAtMs: Long?, repeat: ReminderRepeat) {
@@ -934,10 +943,12 @@ class NotesViewModel(
     }
 
     fun toggleArchive(note: NoteEntity, closeEditorIfOpen: Boolean = false) {
+        val saveJob = pendingSaveJobs[note.id]
         viewModelScope.launch {
             val nextArchived = !note.isArchived
             val app = getApplication<Application>()
             withContext(Dispatchers.IO) {
+                saveJob?.join()
                 if (nextArchived) {
                     ReminderScheduler.cancel(app, note.id)
                     SahlNotif.cancelAllForNote(app, note.id)
@@ -968,9 +979,11 @@ class NotesViewModel(
     }
 
     fun moveToTrash(noteId: String, closeEditorIfOpen: Boolean = false) {
+        val saveJob = pendingSaveJobs[noteId]
         viewModelScope.launch {
             val app = getApplication<Application>()
             val previous = withContext(Dispatchers.IO) {
+                saveJob?.join()
                 ReminderScheduler.cancel(app, noteId)
                 SahlNotif.cancelAllForNote(app, noteId)
                 repository.moveToTrash(noteId)
