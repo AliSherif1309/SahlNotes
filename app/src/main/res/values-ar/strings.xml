@@ -496,4 +496,13 @@
     <string name="search_recent_clear">مسح</string>
     <string name="version_diff_summary_fmt">+%1$d / −%2$d</string>
     <string name="version_diff_header">التغييرات منذ هذه النسخة</string>
+
+    <!-- BME Obsidian Integration -->
+    <string name="template_bme_title">عطل / صيانة وقائية BME</string>
+    <string name="template_bme_subtitle">قالب YAML جاهز لـ Obsidian لإصلاح الأعطال والصيانة</string>
+    <string name="template_bme_note_title">ملاحظة BME ميدانية — %1$s</string>
+    <string name="template_bme_body">---\ntype: breakdown-fix\ndate: %1$s\ntime: \"%2$s\"\nsite: \"\"\nvendor: \"\"\nequipment: \"\"\nserial_number: \"\"\nerror_code: \"\"\nstatus: Open\ntags: [bme-os, field-note]\n---\n\n## Asset &amp; Call Details\n- **Site / Hospital:** \n- **Vendor:** \n- **Equipment / Analyzer:** \n- **Serial #:** \n- **Error Code(s):** \n\n## Symptom / Voice Transcript\n- \n\n## Root Cause\n- \n\n## Fix Applied &amp; Spare Parts Used\n- \n\n## Verification &amp; Return to Service\n- [ ] Functional / QC check passed\n- [ ] System returned to service\n- [ ] Handover completed with lab staff</string>
+    <string name="export_obsidian">تصدير إلى Obsidian (.md)</string>
+    <string name="export_obsidian_saved">تم الحفظ في Obsidian: %1$s</string>
+    <string name="export_obsidian_failed">تعذر الحفظ في مجلد Obsidian</string>
 </resources>

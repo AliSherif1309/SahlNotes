@@ -440,6 +440,7 @@ fun TemplatesPickerSheet(
 
             NoteTemplates.all.forEach { spec ->
                 val icon: ImageVector = when (spec.id) {
+                    TemplateId.BME_BREAKDOWN_PM -> Icons.Rounded.Build
                     TemplateId.MEETING_NOTES -> Icons.Rounded.Groups
                     TemplateId.TRAVEL_PACKING -> Icons.Rounded.Luggage
                     TemplateId.DAILY_GRATITUDE_ADHKAR -> Icons.Rounded.AutoAwesome

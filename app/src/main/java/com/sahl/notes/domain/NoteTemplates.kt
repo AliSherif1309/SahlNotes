@@ -5,9 +5,13 @@ import com.sahl.notes.R
 import com.sahl.notes.data.ChecklistItemEntity
 import com.sahl.notes.data.NoteColor
 import com.sahl.notes.data.NoteType
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 enum class TemplateId {
+    BME_BREAKDOWN_PM,
     MEETING_NOTES,
     TRAVEL_PACKING,
     DAILY_GRATITUDE_ADHKAR,
@@ -36,6 +40,13 @@ data class ResolvedNoteTemplate(
  */
 object NoteTemplates {
     val all: List<NoteTemplateSpec> = listOf(
+        NoteTemplateSpec(
+            id = TemplateId.BME_BREAKDOWN_PM,
+            titleRes = R.string.template_bme_title,
+            subtitleRes = R.string.template_bme_subtitle,
+            type = NoteType.TEXT,
+            color = NoteColor.MAROON
+        ),
         NoteTemplateSpec(
             id = TemplateId.MEETING_NOTES,
             titleRes = R.string.template_meeting_title,
@@ -69,6 +80,20 @@ object NoteTemplates {
     fun resolve(context: Context, id: TemplateId, nowMs: Long = System.currentTimeMillis()): ResolvedNoteTemplate {
         val spec = all.first { it.id == id }
         return when (id) {
+            TemplateId.BME_BREAKDOWN_PM -> {
+                val date = Date(nowMs)
+                val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(date)
+                val timeStr = SimpleDateFormat("HH:mm", Locale.US).format(date)
+                val body = context.getString(R.string.template_bme_body, dateStr, timeStr)
+                ResolvedNoteTemplate(
+                    id = id,
+                    title = context.getString(R.string.template_bme_note_title, dateStr),
+                    body = body,
+                    type = NoteType.TEXT,
+                    color = spec.color,
+                    checklistItems = emptyList()
+                )
+            }
             TemplateId.MEETING_NOTES -> ResolvedNoteTemplate(
                 id = id,
                 title = context.getString(R.string.template_meeting_title),
