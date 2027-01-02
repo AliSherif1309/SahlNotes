@@ -61,6 +61,8 @@ object AppPrefs {
     private const val KEY_INLINE_QUICK_CAPTURE = "inline_quick_capture"
     private const val KEY_SINGLE_WIDGET_NOTE_PREFIX = "single_widget_note_"
     private const val KEY_RECENT_SEARCHES = "recent_searches_json"
+    private const val KEY_OBSIDIAN_FOLDER_URI = "obsidian_folder_uri"
+    private const val KEY_OBSIDIAN_FOLDER_LABEL = "obsidian_folder_label"
     private const val MAX_RECENT_SEARCHES = 6
 
     private fun prefs(context: Context) =
@@ -180,6 +182,19 @@ object AppPrefs {
 
     fun clearRecentSearches(context: Context) {
         prefs(context).edit().remove(KEY_RECENT_SEARCHES).apply()
+    }
+
+    fun getObsidianFolderUri(context: Context): String? =
+        prefs(context).getString(KEY_OBSIDIAN_FOLDER_URI, null)?.takeIf { it.isNotBlank() }
+
+    fun getObsidianFolderLabel(context: Context): String =
+        prefs(context).getString(KEY_OBSIDIAN_FOLDER_LABEL, "").orEmpty()
+
+    fun setObsidianFolder(context: Context, uri: String, label: String) {
+        prefs(context).edit()
+            .putString(KEY_OBSIDIAN_FOLDER_URI, uri)
+            .putString(KEY_OBSIDIAN_FOLDER_LABEL, label)
+            .apply()
     }
 
     fun wrapContext(base: Context): Context {

@@ -64,6 +64,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -207,6 +208,7 @@ import com.sahl.notes.domain.MarkdownFormatter
 import com.sahl.notes.domain.VoiceMarkerCodec
 import com.sahl.notes.domain.VoiceTimestampMarker
 import com.sahl.notes.export.NoteMarkdownExporter
+import com.sahl.notes.export.ObsidianNoteExporter
 import com.sahl.notes.ui.components.BacklinksFooterCard
 import com.sahl.notes.ui.components.DocumentScanPreviewDialog
 import com.sahl.notes.ui.components.EditorFormattingToolbar
@@ -399,6 +401,44 @@ fun NoteEditorScreen(
     var viewingImage by remember { mutableStateOf<NoteAttachmentEntity?>(null) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showDeleteForeverConfirm by remember { mutableStateOf(false) }
+    var pendingObsidianExport by remember { mutableStateOf<NoteWithDetails?>(null) }
+
+    val obsidianFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        val pending = pendingObsidianExport
+        pendingObsidianExport = null
+        if (uri == null) return@rememberLauncherForActivityResult
+        if (ObsidianNoteExporter.persistFolderUri(context, uri) && pending != null) {
+            scope.launch {
+                val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    ObsidianNoteExporter.saveToObsidianFolder(context, pending)
+                }
+                res.fold(
+                    { name ->
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.export_obsidian_saved, name),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.export_obsidian_failed),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                )
+            }
+        } else if (pending != null) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.export_obsidian_failed),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -1184,6 +1224,48 @@ fun NoteEditorScreen(
                             }
                         )
                         if (!isLocked) {
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.CloudDone, contentDescription = null, tint = MintConfirm)
+                                },
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.export_obsidian),
+                                        color = TextPrimary
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    flushSave()
+                                    val snapshot = currentSnapshot
+                                    if (!ObsidianNoteExporter.hasSavedFolder(context)) {
+                                        pendingObsidianExport = snapshot
+                                        obsidianFolderLauncher.launch(null)
+                                    } else {
+                                        scope.launch {
+                                            val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                ObsidianNoteExporter.saveToObsidianFolder(context, snapshot)
+                                            }
+                                            res.fold(
+                                                { name ->
+                                                    Toast.makeText(
+                                                        context,
+                                                        context.getString(R.string.export_obsidian_saved, name),
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                },
+                                                {
+                                                    Toast.makeText(
+                                                        context,
+                                                        context.getString(R.string.export_obsidian_failed),
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            )
                             DropdownMenuItem(
                                 leadingIcon = {
                                     Icon(Icons.Rounded.Description, contentDescription = null, tint = MintConfirm)
