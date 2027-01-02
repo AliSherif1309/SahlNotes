@@ -20,8 +20,11 @@ sealed class MarkdownBlock {
     data class Heading(val level: Int, val text: String) : MarkdownBlock()
     data class BulletItem(val text: String) : MarkdownBlock()
     data class NumberedItem(val number: String, val text: String) : MarkdownBlock()
-    data class TaskItem(val checked: Boolean, val text: String) : MarkdownBlock()
+    data class TaskItem(val checked: Boolean, val text: String, val lineIndex: Int = -1) : MarkdownBlock()
     data class Quote(val text: String) : MarkdownBlock()
+    data class CodeBlock(val language: String, val code: String) : MarkdownBlock()
+    data object Divider : MarkdownBlock()
+    data class Table(val headers: List<String>, val rows: List<List<String>>) : MarkdownBlock()
     data class Paragraph(val text: String) : MarkdownBlock()
 }
 
@@ -44,10 +47,13 @@ object RichNoteParser {
     private val hashtagRegex = Regex("""(^|[\s(\[{،؛])#([\p{L}\p{N}_-]{1,40})""")
     private val wikiLinkRegex = Regex("""\[\[([^\[\]\r\n]{1,120})\]\]""")
     private val headingRegex = Regex("""^(#{1,3})\s+(.+)$""")
-    private val taskRegex = Regex("""^[-*•]\s+\[([ xX])\]\s+(.+)$""")
+    private val taskRegex = Regex("""^[-*•]\s+\[([ xX])]\s+(.+)$""")
+    private val taskLineToggleRegex = Regex("""^(\s*[-*•]\s+\[)([ xX])(]\s*.*)$""")
     private val bulletRegex = Regex("""^[-*•]\s+(.+)$""")
     private val numberedRegex = Regex("""^(\d+[.)])\s+(.+)$""")
     private val quoteRegex = Regex("""^>\s*(.+)$""")
+    private val dividerRegex = Regex("""^(?:-\s*){3,}$|^(?:\*\s*){3,}$|^(?:_\s*){3,}$""")
+    private val tableSeparatorRegex = Regex("""^\|?(\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?$""")
 
     // Inline token priority: code, bold, strikethrough, wiki-link, url, hashtag, italic
     private val inlineRegex = Regex(
@@ -163,20 +169,85 @@ object RichNoteParser {
             else match.groupValues[2].trim().takeIf { it.isNotEmpty() }
         }
 
+    fun toggleTaskAtLine(body: String, lineIndex: Int): String {
+        if (lineIndex < 0) return body
+        val lineBreak = if (body.contains("\r\n")) "\r\n" else "\n"
+        val lines = body.split(lineBreak).toMutableList()
+        if (lineIndex !in lines.indices) return body
+        val match = taskLineToggleRegex.matchEntire(lines[lineIndex]) ?: return body
+        val nextMark = if (match.groupValues[2].equals("x", ignoreCase = true)) " " else "x"
+        lines[lineIndex] = match.groupValues[1] + nextMark + match.groupValues[3]
+        return lines.joinToString(lineBreak)
+    }
+
+    private fun splitTableRow(line: String): List<String> {
+        val trimmed = line.trim().removePrefix("|").removeSuffix("|")
+        return trimmed.split('|').map { it.trim() }
+    }
+
     fun parseBlocks(body: String): List<MarkdownBlock> {
         if (body.isBlank()) return emptyList()
         val blocks = mutableListOf<MarkdownBlock>()
-        for (rawLine in body.lines()) {
+        val lines = body.lines()
+        var i = 0
+        while (i < lines.size) {
+            val rawLine = lines[i]
             val trimmed = rawLine.trim()
-            if (trimmed.isEmpty()) continue
+            if (trimmed.isEmpty()) {
+                i++
+                continue
+            }
+
+            // Fenced code block ```lang ... ```
+            if (trimmed.startsWith("```")) {
+                val language = trimmed.removePrefix("```").trim()
+                val codeLines = mutableListOf<String>()
+                i++
+                while (i < lines.size && !lines[i].trim().startsWith("```")) {
+                    codeLines.add(lines[i])
+                    i++
+                }
+                if (i < lines.size) i++ // consume closing fence
+                blocks.add(MarkdownBlock.CodeBlock(language = language, code = codeLines.joinToString("\n")))
+                continue
+            }
+
+            // Horizontal divider --- / *** / ___
+            if (dividerRegex.matches(trimmed)) {
+                blocks.add(MarkdownBlock.Divider)
+                i++
+                continue
+            }
+
+            // Markdown table: header row with `|` followed by separator row
+            if (trimmed.contains('|') && i + 1 < lines.size && tableSeparatorRegex.matches(lines[i + 1].trim())) {
+                val headers = splitTableRow(trimmed)
+                val rows = mutableListOf<List<String>>()
+                i += 2
+                while (i < lines.size && lines[i].trim().contains('|') && lines[i].trim().isNotEmpty()) {
+                    val cells = splitTableRow(lines[i])
+                    val padded = if (cells.size < headers.size) {
+                        cells + List(headers.size - cells.size) { "" }
+                    } else {
+                        cells.take(headers.size)
+                    }
+                    rows.add(padded)
+                    i++
+                }
+                blocks.add(MarkdownBlock.Table(headers = headers, rows = rows))
+                continue
+            }
+
             val heading = headingRegex.matchEntire(trimmed)
             if (heading != null) {
                 blocks.add(MarkdownBlock.Heading(level = heading.groupValues[1].length, text = heading.groupValues[2].trim()))
+                i++
                 continue
             }
             val quote = quoteRegex.matchEntire(trimmed)
             if (quote != null) {
                 blocks.add(MarkdownBlock.Quote(text = quote.groupValues[1].trim()))
+                i++
                 continue
             }
             val task = taskRegex.matchEntire(trimmed)
@@ -184,14 +255,17 @@ object RichNoteParser {
                 blocks.add(
                     MarkdownBlock.TaskItem(
                         checked = task.groupValues[1].equals("x", ignoreCase = true),
-                        text = task.groupValues[2].trim()
+                        text = task.groupValues[2].trim(),
+                        lineIndex = i
                     )
                 )
+                i++
                 continue
             }
             val bullet = bulletRegex.matchEntire(trimmed)
             if (bullet != null) {
                 blocks.add(MarkdownBlock.BulletItem(text = bullet.groupValues[1].trim()))
+                i++
                 continue
             }
             val numbered = numberedRegex.matchEntire(trimmed)
@@ -202,9 +276,11 @@ object RichNoteParser {
                         text = numbered.groupValues[2].trim()
                     )
                 )
+                i++
                 continue
             }
             blocks.add(MarkdownBlock.Paragraph(text = rawLine.trimEnd()))
+            i++
         }
         return blocks
     }
@@ -254,26 +330,38 @@ object RichNoteParser {
 
     fun stripMarkdownForPreview(text: String): String {
         if (text.isBlank()) return ""
-        return text.lines().joinToString("\n") { line ->
-            val t = line.trim()
-            val noPrefix = t
-                .replace(Regex("""^#{1,3}\s+"""), "")
-                .replace(Regex("""^>\s*"""), "")
-            noPrefix
-                .replace(Regex("""\*\*(.+?)\*\*"""), "$1")
-                .replace(Regex("""__(.+?)__"""), "$1")
-                .replace(Regex("""~~(.+?)~~"""), "$1")
-                .replace(Regex("""`([^`]+)`"""), "$1")
-                .replace(Regex("""\[\[([^\[\]\r\n]+)\]\]"""), "$1")
-        }
+        return text.lines()
+            .filterNot { line ->
+                val t = line.trim()
+                t.startsWith("```") || dividerRegex.matches(t)
+            }
+            .joinToString("\n") { line ->
+                val t = line.trim()
+                val noPrefix = t
+                    .replace(Regex("""^#{1,3}\s+"""), "")
+                    .replace(Regex("""^>\s*"""), "")
+                noPrefix
+                    .replace(Regex("""\*\*(.+?)\*\*"""), "$1")
+                    .replace(Regex("""__(.+?)__"""), "$1")
+                    .replace(Regex("""~~(.+?)~~"""), "$1")
+                    .replace(Regex("""`([^`]+)`"""), "$1")
+                    .replace(Regex("""\[\[([^\[\]\r\n]+)]]"""), "$1")
+            }
     }
 
     fun hasRichMarkdown(text: String): Boolean =
         text.contains("**") ||
+            text.contains("~~") ||
             text.contains("`") ||
             text.contains("[[") ||
+            text.contains("|") ||
             text.lines().any { line ->
                 val t = line.trim()
-                t.startsWith("# ") || t.startsWith("## ") || t.startsWith("- ") || t.startsWith("* ") || t.startsWith("> ")
+                t.startsWith("# ") ||
+                    t.startsWith("## ") ||
+                    t.startsWith("- ") ||
+                    t.startsWith("* ") ||
+                    t.startsWith("> ") ||
+                    dividerRegex.matches(t)
             }
 }

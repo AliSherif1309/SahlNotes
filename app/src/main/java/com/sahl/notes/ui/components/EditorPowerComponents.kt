@@ -46,13 +46,17 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.FormatBold
 import androidx.compose.material.icons.rounded.FormatItalic
 import androidx.compose.material.icons.rounded.FormatQuote
+import androidx.compose.material.icons.rounded.FormatStrikethrough
+import androidx.compose.material.icons.rounded.HorizontalRule
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -98,6 +102,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sahl.notes.R
+import com.sahl.notes.domain.InlineAutocomplete
 import com.sahl.notes.domain.MarkdownFormatAction
 import com.sahl.notes.media.DocumentEnhanceMode
 import com.sahl.notes.media.DocumentScannerHelper
@@ -118,6 +123,62 @@ import com.sahl.notes.ui.theme.TextPrimary
 import com.sahl.notes.ui.theme.TextSecondary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/**
+ * Horizontal pill strip docked above the formatting toolbar for live `[[Wiki Link]]` and
+ * `#hashtag` autocomplete suggestions while typing.
+ */
+@Composable
+fun InlineAutocompleteStrip(
+    kind: InlineAutocomplete.TriggerKind,
+    suggestions: List<String>,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (suggestions.isEmpty()) return
+    Surface(
+        color = EmeraldSurface,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(thickness = 1.dp, color = GoldAccent.copy(alpha = 0.35f))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                suggestions.forEach { suggestion ->
+                    val display = if (kind == InlineAutocomplete.TriggerKind.HASHTAG) {
+                        "#$suggestion"
+                    } else {
+                        "[[$suggestion]]"
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(99.dp),
+                        color = EmeraldSoft,
+                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .clickable { onSelect(suggestion) }
+                    ) {
+                        Text(
+                            text = display,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                textDirection = TextDirection.Content
+                            ),
+                            color = GoldAccent,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 /**
  * Sleek floating Markdown formatting & Undo/Redo toolbar docked cleanly above the keyboard.
@@ -172,6 +233,11 @@ fun EditorFormattingToolbar(
                         onClick = { onFormat(MarkdownFormatAction.ITALIC) }
                     )
                     FormatToolButton(
+                        icon = Icons.Rounded.FormatStrikethrough,
+                        contentDescription = stringResource(R.string.format_strikethrough),
+                        onClick = { onFormat(MarkdownFormatAction.STRIKETHROUGH) }
+                    )
+                    FormatToolButton(
                         icon = Icons.Rounded.Title,
                         contentDescription = stringResource(R.string.format_heading),
                         onClick = { onFormat(MarkdownFormatAction.HEADING) }
@@ -195,6 +261,21 @@ fun EditorFormattingToolbar(
                         icon = Icons.Rounded.Code,
                         contentDescription = stringResource(R.string.format_code),
                         onClick = { onFormat(MarkdownFormatAction.CODE) }
+                    )
+                    FormatToolButton(
+                        icon = Icons.Rounded.DataObject,
+                        contentDescription = stringResource(R.string.format_code_block),
+                        onClick = { onFormat(MarkdownFormatAction.CODE_BLOCK) }
+                    )
+                    FormatToolButton(
+                        icon = Icons.Rounded.HorizontalRule,
+                        contentDescription = stringResource(R.string.format_divider),
+                        onClick = { onFormat(MarkdownFormatAction.DIVIDER) }
+                    )
+                    FormatToolButton(
+                        icon = Icons.Rounded.Schedule,
+                        contentDescription = stringResource(R.string.format_timestamp),
+                        onClick = { onFormat(MarkdownFormatAction.TIMESTAMP) }
                     )
                     FormatToolButton(
                         icon = Icons.Rounded.Link,

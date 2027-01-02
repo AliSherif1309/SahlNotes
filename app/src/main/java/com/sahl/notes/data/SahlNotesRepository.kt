@@ -1296,4 +1296,79 @@ class SahlNotesRepository(
             createdLabels = createdLabels
         )
     }
+
+    /**
+     * Duplicates an unlocked, active/archived note into a brand-new note copying its content,
+     * color, checklist items, and active labels.
+     */
+    suspend fun duplicateNote(
+        noteId: String,
+        copySuffix: String,
+        nowMs: Long = clock()
+    ): NoteEntity? {
+        var created: NoteEntity? = null
+        database.withTransaction {
+            val orig = dao.getNoteById(noteId) ?: return@withTransaction
+            if (orig.note.deleted || orig.note.isTrashed || orig.note.isLocked) return@withTransaction
+
+            val newId = UUID.randomUUID().toString()
+            val newTitle = if (orig.note.title.isBlank()) {
+                copySuffix.trim()
+            } else {
+                "${orig.note.title.trim()} $copySuffix".trim()
+            }
+            val copy = NoteEntity(
+                id = newId,
+                title = newTitle,
+                body = orig.note.body,
+                type = orig.note.type,
+                colorKey = orig.note.colorKey,
+                isPinned = false,
+                isArchived = false,
+                createdAtMs = nowMs,
+                updatedAtMs = nowMs
+            )
+            dao.upsertNote(copy)
+
+            if (orig.note.type == NoteType.CHECKLIST && orig.checklistItems.isNotEmpty()) {
+                val copiedItems = orig.orderedChecklistItems.mapIndexed { idx, item ->
+                    ChecklistItemEntity(
+                        id = UUID.randomUUID().toString(),
+                        noteId = newId,
+                        text = item.text,
+                        isChecked = item.isChecked,
+                        position = idx,
+                        updatedAtMs = nowMs,
+                        indentLevel = item.indentLevel
+                    )
+                }
+                dao.replaceChecklistItems(newId, copiedItems)
+            }
+
+            val labelIds = orig.activeLabels.map { it.id }
+            if (labelIds.isNotEmpty()) {
+                dao.replaceNoteLabels(newId, labelIds)
+            }
+            reindexNoteFts(newId)
+            created = copy
+        }
+        if (created != null) notifyLocalMutation()
+        return created
+    }
+
+    /**
+     * Finds an unlocked active daily note matching `#daily-yyyy-MM-dd` or the given localized title.
+     */
+    suspend fun findDailyNoteByTag(isoDateTag: String, fallbackTitle: String? = null): NoteWithDetails? {
+        val normalizedTag = isoDateTag.removePrefix("#").trim()
+        val normalizedTitle = fallbackTitle?.let { ArabicSearchNormalizer.normalize(it) }?.takeIf { it.isNotEmpty() }
+        val active = dao.getActiveNotesSnapshot()
+        return active.firstOrNull { entry ->
+            if (entry.note.isLocked) return@firstOrNull false
+            val matchesTag = normalizedTag.isNotEmpty() && ArabicSearchNormalizer.matchesHashtag(entry, normalizedTag)
+            val matchesTitle = normalizedTitle != null &&
+                ArabicSearchNormalizer.normalize(entry.note.title) == normalizedTitle
+            matchesTag || matchesTitle
+        }
+    }
 }

@@ -56,6 +56,8 @@ import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -112,6 +114,7 @@ import com.sahl.notes.data.NoteType
 import com.sahl.notes.data.NoteWithDetails
 import com.sahl.notes.data.SahlUnionApp
 import com.sahl.notes.data.SahlUnionDiscovery
+import com.sahl.notes.domain.ArabicSearchNormalizer
 import com.sahl.notes.domain.ChecklistOrdering
 import com.sahl.notes.domain.RichNoteParser
 import com.sahl.notes.domain.TrashPolicy
@@ -548,7 +551,14 @@ fun NoteCard(
                     }
                 }
             } else if (note.body.isNotBlank()) {
-                val previewBody = remember(note.body) { RichNoteParser.stripMarkdownForPreview(note.body) }
+                val previewBody = remember(note.body, searchQuery) {
+                    val stripped = RichNoteParser.stripMarkdownForPreview(note.body)
+                    if (searchQuery.isNotBlank()) {
+                        ArabicSearchNormalizer.buildContextSnippet(stripped, searchQuery)
+                    } else {
+                        stripped
+                    }
+                }
                 val highlightedBody = remember(previewBody, searchQuery, highlightBg, highlightFg) {
                     buildHighlightedAnnotatedString(previewBody, searchQuery, highlightBg, highlightFg)
                 }
@@ -822,7 +832,7 @@ fun ColorPickerSheet(
                                         Icon(
                                             imageVector = Icons.Rounded.Check,
                                             contentDescription = null,
-                                            tint = TextPrimary,
+                                            tint = Color.White,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -910,7 +920,7 @@ fun LabelsPickerSheet(
                 )
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (newLabelName.isNotBlank()) GoldAccent else EmeraldChip,
+                    color = if (newLabelName.isNotBlank()) PrimaryFill else EmeraldChip,
                     modifier = Modifier
                         .size(48.dp)
                         .clip(RoundedCornerShape(12.dp))
@@ -920,7 +930,7 @@ fun LabelsPickerSheet(
                         Icon(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = stringResource(R.string.label_create),
-                            tint = if (newLabelName.isNotBlank()) EmeraldBackground else TextMuted
+                            tint = if (newLabelName.isNotBlank()) PrimaryInk else TextMuted
                         )
                     }
                 }
@@ -951,7 +961,7 @@ fun LabelsPickerSheet(
                                 colors = CheckboxDefaults.colors(
                                     checkedColor = MintConfirm,
                                     uncheckedColor = TextSecondary,
-                                    checkmarkColor = EmeraldBackground
+                                    checkmarkColor = Color.White
                                 )
                             )
                             Icon(
@@ -990,7 +1000,9 @@ fun NoteQuickActionsSheet(
     onArchiveToggle: () -> Unit,
     onCopy: () -> Unit,
     onShare: () -> Unit,
+    onDuplicate: () -> Unit = {},
     onExportPdf: () -> Unit = {},
+    onExportMarkdown: () -> Unit = {},
     onSendToSahlTasks: () -> Unit = {},
     onTrash: () -> Unit,
     onRestore: () -> Unit,
@@ -1102,6 +1114,14 @@ fun NoteQuickActionsSheet(
                         }
                     )
                     SheetActionRow(
+                        icon = Icons.Rounded.FileCopy,
+                        label = stringResource(R.string.duplicate_note),
+                        onClick = {
+                            onDismiss()
+                            onDuplicate()
+                        }
+                    )
+                    SheetActionRow(
                         icon = Icons.Rounded.Share,
                         label = stringResource(R.string.share),
                         onClick = {
@@ -1115,6 +1135,14 @@ fun NoteQuickActionsSheet(
                         onClick = {
                             onDismiss()
                             onExportPdf()
+                        }
+                    )
+                    SheetActionRow(
+                        icon = Icons.Rounded.Description,
+                        label = stringResource(R.string.export_markdown),
+                        onClick = {
+                            onDismiss()
+                            onExportMarkdown()
                         }
                     )
                     if (showSendToSahlTasks) {
@@ -1226,8 +1254,8 @@ fun SahlConfirmDialog(
                     onDismiss()
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (destructive) DangerRed else GoldAccent,
-                    contentColor = if (destructive) Color.White else EmeraldBackground
+                    containerColor = if (destructive) DangerRed else PrimaryFill,
+                    contentColor = if (destructive) Color.White else PrimaryInk
                 )
             ) {
                 Text(confirmLabel)

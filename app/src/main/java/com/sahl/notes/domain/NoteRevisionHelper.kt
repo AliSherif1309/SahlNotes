@@ -126,4 +126,96 @@ object NoteRevisionHelper {
         val nextLen = incoming.body.length + incoming.checklistJson.length
         return abs(nextLen - prevLen) >= SIGNIFICANT_CHAR_DELTA
     }
+
+    enum class DiffLineKind {
+        ADDED,
+        REMOVED,
+        CONTEXT
+    }
+
+    data class DiffLine(
+        val kind: DiffLineKind,
+        val text: String
+    )
+
+    data class RevisionDiffSummary(
+        val addedCount: Int,
+        val removedCount: Int,
+        val lines: List<DiffLine>
+    )
+
+    /**
+     * Computes a clean line-level diff between a historical snapshot ([revisionText]) and the
+     * current note text ([currentText]) using LCS alignment.
+     */
+    fun computeDiff(
+        revisionText: String,
+        currentText: String,
+        maxPreviewLines: Int = 12
+    ): RevisionDiffSummary {
+        val oldLines = revisionText.lines().map { it.trimEnd() }.filter { it.isNotBlank() }
+        val newLines = currentText.lines().map { it.trimEnd() }.filter { it.isNotBlank() }
+
+        val n = oldLines.size
+        val m = newLines.size
+        val dp = Array(n + 1) { IntArray(m + 1) }
+        for (i in n - 1 downTo 0) {
+            for (j in m - 1 downTo 0) {
+                dp[i][j] = if (oldLines[i] == newLines[j]) {
+                    dp[i + 1][j + 1] + 1
+                } else {
+                    maxOf(dp[i + 1][j], dp[i][j + 1])
+                }
+            }
+        }
+
+        val allDiff = mutableListOf<DiffLine>()
+        var added = 0
+        var removed = 0
+        var i = 0
+        var j = 0
+        while (i < n && j < m) {
+            when {
+                oldLines[i] == newLines[j] -> {
+                    allDiff.add(DiffLine(DiffLineKind.CONTEXT, oldLines[i]))
+                    i++
+                    j++
+                }
+                dp[i + 1][j] >= dp[i][j + 1] -> {
+                    allDiff.add(DiffLine(DiffLineKind.REMOVED, oldLines[i]))
+                    removed++
+                    i++
+                }
+                else -> {
+                    allDiff.add(DiffLine(DiffLineKind.ADDED, newLines[j]))
+                    added++
+                    j++
+                }
+            }
+        }
+        while (i < n) {
+            allDiff.add(DiffLine(DiffLineKind.REMOVED, oldLines[i]))
+            removed++
+            i++
+        }
+        while (j < m) {
+            allDiff.add(DiffLine(DiffLineKind.ADDED, newLines[j]))
+            added++
+            j++
+        }
+
+        // Prioritize changed lines in preview so small edits in long notes are always shown
+        val changed = allDiff.filter { it.kind != DiffLineKind.CONTEXT }
+        val preview = if (changed.isNotEmpty()) {
+            changed.take(maxPreviewLines)
+        } else {
+            allDiff.take(maxPreviewLines)
+        }
+
+        return RevisionDiffSummary(
+            addedCount = added,
+            removedCount = removed,
+            lines = preview
+        )
+    }
 }

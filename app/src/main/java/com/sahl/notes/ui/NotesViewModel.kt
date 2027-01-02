@@ -69,6 +69,10 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.DateFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 enum class NavDestination {
     NOTES,
@@ -162,7 +166,13 @@ data class HomeUiState(
     val pinnedNotes: List<NoteWithDetails> = emptyList(),
     val otherNotes: List<NoteWithDetails> = emptyList(),
     val allDisplayedNotes: List<NoteWithDetails> = emptyList(),
-    val totalActiveNoteCount: Int = 0
+    val totalActiveNoteCount: Int = 0,
+    val activeNoteCount: Int = 0,
+    val archivedNoteCount: Int = 0,
+    val trashedNoteCount: Int = 0,
+    val labelNoteCounts: Map<String, Int> = emptyMap(),
+    val topHashtags: List<Pair<String, Int>> = emptyList(),
+    val recentSearches: List<String> = emptyList()
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -180,6 +190,7 @@ class NotesViewModel(
     private val _sortOrder = MutableStateFlow(AppPrefs.getSortOrder(application))
     private val _cardDensity = MutableStateFlow(AppPrefs.getCardDensity(application))
     private val _inlineQuickCapture = MutableStateFlow(AppPrefs.isInlineQuickCaptureEnabled(application))
+    private val _recentSearches = MutableStateFlow(AppPrefs.getRecentSearches(application))
     private val _gentleRemembrance = MutableStateFlow(AppPrefs.isGentleRemembranceEnabled(application))
     private val _stickyQuickAdd = MutableStateFlow(AppPrefs.isStickyQuickAddEnabled(application))
     private val _language = MutableStateFlow(AppPrefs.getLanguage(application))
@@ -210,6 +221,35 @@ class NotesViewModel(
     val syncConflicts: StateFlow<List<SyncConflictEntity>> = repository.observeSyncConflicts()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** Lightweight note titles for inline `[[Wiki Link]]` autocomplete inside the editor. */
+    val autocompleteNoteTitles: StateFlow<List<Pair<String, String>>> = repository.observeActiveNotes()
+        .map { active ->
+            active.asSequence()
+                .filter { !it.note.isLocked && it.note.title.isNotBlank() }
+                .sortedByDescending { it.note.updatedAtMs }
+                .map { it.note.id to it.note.title.trim() }
+                .toList()
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Lightweight hashtags ranked by frequency for inline `#hashtag` autocomplete inside the editor. */
+    val autocompleteHashtags: StateFlow<List<String>> = repository.observeActiveNotes()
+        .map { active ->
+            val counts = LinkedHashMap<String, Pair<String, Int>>()
+            active.forEach { entry ->
+                if (entry.note.isLocked) return@forEach
+                RichNoteParser.extractUniqueHashtags(entry).forEach { tag ->
+                    val key = ArabicSearchNormalizer.normalize(tag)
+                    val prev = counts[key]
+                    counts[key] = if (prev == null) tag to 1 else prev.first to (prev.second + 1)
+                }
+            }
+            counts.values
+                .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first.lowercase() })
+                .map { it.first }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val ftsMatchIds: StateFlow<Set<String>?> = _searchQuery
         .mapLatest { q ->
             if (q.isBlank()) null
@@ -234,9 +274,10 @@ class NotesViewModel(
         _sortOrder,
         _cardDensity,
         _inlineQuickCapture,
-        _gentleRemembrance
-    ) { isGrid, sort, density, inlineQc, gentle ->
-        listOf(isGrid, sort, density, inlineQc, gentle)
+        _gentleRemembrance,
+        _recentSearches
+    ) { prefs ->
+        prefs
     }
 
     private val navParamsFlow = combine(
@@ -308,6 +349,26 @@ class NotesViewModel(
         val pinned = if (showPinnedSection) sorted.filter { it.note.isPinned } else emptyList()
         val others = if (showPinnedSection) sorted.filter { !it.note.isPinned } else sorted
 
+        val labelCounts = HashMap<String, Int>()
+        active.forEach { entry ->
+            entry.activeLabels.forEach { lbl ->
+                labelCounts[lbl.id] = (labelCounts[lbl.id] ?: 0) + 1
+            }
+        }
+
+        val tagCounts = LinkedHashMap<String, Pair<String, Int>>()
+        active.forEach { entry ->
+            if (entry.note.isLocked) return@forEach
+            RichNoteParser.extractUniqueHashtags(entry).forEach { tag ->
+                val key = ArabicSearchNormalizer.normalize(tag)
+                val prev = tagCounts[key]
+                tagCounts[key] = if (prev == null) tag to 1 else prev.first to (prev.second + 1)
+            }
+        }
+        val topTags = tagCounts.values
+            .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first.lowercase() })
+            .take(15)
+
         HomeUiState(
             destination = params.destination,
             filterState = cleanFilter,
@@ -323,7 +384,13 @@ class NotesViewModel(
             pinnedNotes = pinned,
             otherNotes = others,
             allDisplayedNotes = sorted,
-            totalActiveNoteCount = active.size
+            totalActiveNoteCount = active.size,
+            activeNoteCount = active.size,
+            archivedNoteCount = archived.size,
+            trashedNoteCount = trashed.size,
+            labelNoteCounts = labelCounts,
+            topHashtags = topTags,
+            recentSearches = _recentSearches.value
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
 
@@ -683,6 +750,63 @@ class NotesViewModel(
 
     fun updateSearchQuery(query: String) {
         _searchQuery.value = query
+    }
+
+    fun commitSearchQuery(query: String = _searchQuery.value) {
+        val cleaned = query.trim()
+        if (cleaned.length < 2) return
+        _recentSearches.value = AppPrefs.addRecentSearch(getApplication(), cleaned)
+    }
+
+    fun removeRecentSearch(query: String) {
+        _recentSearches.value = AppPrefs.removeRecentSearch(getApplication(), query)
+    }
+
+    fun clearRecentSearches() {
+        AppPrefs.clearRecentSearches(getApplication())
+        _recentSearches.value = emptyList()
+    }
+
+    fun duplicateNote(noteId: String, openCopy: Boolean = false, onDuplicated: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val suffix = app.getString(R.string.note_copy_suffix)
+            val copy = withContext(Dispatchers.IO) { repository.duplicateNote(noteId, suffix) }
+            if (copy != null) {
+                onDuplicated(copy.id)
+                if (openCopy) {
+                    _screen.value = ScreenRoute.Editor(noteId = copy.id, isNewlyCreated = false)
+                }
+            }
+        }
+    }
+
+    fun openOrCreateDailyNote(context: Context) {
+        viewModelScope.launch {
+            val now = Date()
+            val isoDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now)
+            val dailyTag = "daily-$isoDate"
+            val displayDate = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault()).format(now)
+            val localizedTitle = context.getString(R.string.daily_note_title_fmt, displayDate)
+            val templateBody = context.getString(R.string.daily_note_body_template) + "\n\n#daily #$dailyTag"
+
+            val existing = withContext(Dispatchers.IO) {
+                repository.findDailyNoteByTag(dailyTag, localizedTitle)
+            }
+            if (existing != null) {
+                _screen.value = ScreenRoute.Editor(noteId = existing.note.id, isNewlyCreated = false)
+                return@launch
+            }
+            val created = withContext(Dispatchers.IO) {
+                repository.createNote(
+                    type = NoteType.TEXT,
+                    initialTitle = localizedTitle,
+                    initialBody = templateBody,
+                    initialColor = NoteColor.GOLD
+                )
+            }
+            _screen.value = ScreenRoute.Editor(noteId = created.id, isNewlyCreated = false)
+        }
     }
 
     fun toggleGridView() {

@@ -16,14 +16,19 @@
 
 **SahlNotes (`سهل للملاحظات`)** is an offline-first, dark-emerald Google Keep alternative crafted for Android in Kotlin, Jetpack Compose, and Room — paired with a real-time installable Web PWA at **[alisherif1309.github.io/SahlNotes](https://alisherif1309.github.io/SahlNotes/)** — as part of the **Sahl Apps Family (`عائلة تطبيقات سهل`)**.
 
-> **سهل للملاحظات (v0.4.0):** تطبيق ملاحظات وقوائم مهام يعمل بلا إنترنت بالكامل، بهوية الزمرد الداكن والذهب وخط ثمانية المدمج، مع خزنة بيومترية للملاحظات الخاصة، سجل إصدارات محلي (آخر ١٠ نسخ)، دعم Markdown و`#الوسوم` و`[[الروابط بين الملاحظات]]`، استخراج النص من الصور (OCR)، تصدير PDF أصلي، قوالب سريعة، ومزامنة سحابية اختيارية مع تطبيق الويب.
+> **سهل للملاحظات (v0.6.0):** تطبيق ملاحظات وقوائم مهام يعمل بلا إنترنت بالكامل، بهوية الزمرد الداكن والذهب وخط ثمانية المدمج، مع الوضع الفاتح والداكن، وضع التركيز، مذكرة اليوم، إكمال تلقائي للوسوم و`[[روابط الملاحظات]]`، معاينة Markdown 2.0 تفاعلية (جداول، كتل برمجية مع نسخ سريع، فواصل، ومهام قابلة للتحديد)، مقارنة التغييرات في سجل الإصدارات، إيماءات السحب، تصدير Markdown (`.md`) وPDF، وبحث ذكي مع مقتطفات سياقية وسجل بحث أخير.
 
 ---
 
-## ✨ Highlights · أبرز المميزات (v0.4.0)
+## ✨ Highlights · أبرز المميزات (v0.6.0)
 
 | Feature | What it gives you |
 |---|---|
+| ✍️ **Markdown 2.0, Smart Enter & Inline Autocomplete** | Fenced **Code Blocks** with language label & 1-tap Copy, **Horizontal Dividers**, scrollable **Tables**, **interactive live task checkboxes** in Preview, **Strikethrough / Timestamp** toolbar buttons, **Smart Enter** list/task/quote auto-continuation & clean exit, and live inline `[[Wiki Link]]` & `#hashtag` autocomplete strips while typing. |
+| 🧘 **Focus Mode, Duplicate Note & Markdown Export (`.md`)** | Distraction-free **Focus / Reading Mode**, 1-tap **Duplicate Note** (preserving body, checklist, color, and labels), and UTF-8 **Markdown (`.md`) export & share** alongside native A4 PDF export. |
+| 📆 **Today's Daily Note & Drawer Hashtag Explorer** | 1-tap **Today's Daily Note** in the Drawer & Templates sheet (auto-creates or reopens `#daily-yyyy-MM-dd`), live **count badges** across Notes, Archive, Trash, and Labels, plus a dedicated **#Hashtags** explorer section in the Drawer. |
+| 🔎 **Search 2.0 & List Swipe Gestures** | Arabic-normalized **context snippet** centering deep matches on Home cards, live **result-count pill**, **Recent Searches** history (up to 6 saved locally), and smooth **Swipe-to-Pin / Archive** gestures in List view. |
+| 🕒 **Version History Diff View & Checklist Power Actions** | Inline **`+X / −Y` LCS line-level diff** inside Version History snapshots, plus **Check All** and **Sort A–Z** actions for checklists, **auto-focus** on newly created notes, and crisp light/dark contrast polish. |
 | 🔒 **Locked / Private Notes (Biometric Vault)** | Lock sensitive notes behind Android `BiometricPrompt` (fingerprint, face, or device PIN fallback). Hides note previews automatically on Home cards, home screen widget, search results, and notifications while syncing lock state metadata across devices. |
 | 🕒 **Note Version History (Last 10 Snapshots)** | Automatically saves up to 10 timestamped local snapshots per note (`note_revisions` Room table) on meaningful edits, with a clean bottom sheet to preview and 1-tap restore any earlier version. |
 | ✅ **Smart Reusable Checklists + SahlTasks Handoff** | Slim Sahl Gold progress bar (`X/Y`) on cards and inside the editor, 1-tap **Uncheck All (`إلغاء تحديد الكل`)** for reusable travel/grocery/maintenance checklists, collapsible `Completed` section with reordering, and 1-tap **Send to SahlTasks (`إرسال إلى سهل للمهام`)** when `com.sahl.tasks` is installed. |

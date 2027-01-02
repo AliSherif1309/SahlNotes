@@ -173,4 +173,27 @@ object ArabicSearchNormalizer {
         }
         return merged
     }
+
+    /**
+     * Extracts a compact context snippet centered around the first Arabic-normalized match so
+     * search results deep inside long notes are immediately visible on Home cards.
+     */
+    fun buildContextSnippet(text: String, query: String, maxChars: Int = 150): String {
+        if (query.isBlank() || text.length <= maxChars) return text
+        val firstMatch = findHighlightRanges(text, query).firstOrNull() ?: return text
+        if (firstMatch.first < maxChars / 2) return text
+
+        var start = (firstMatch.first - maxChars / 3).coerceAtLeast(0)
+        if (start > 0) {
+            val prevSpace = text.lastIndexOf(' ', start)
+            if (prevSpace in (start - 20).coerceAtLeast(0)..start) {
+                start = prevSpace + 1
+            }
+        }
+        val end = (start + maxChars).coerceAtMost(text.length)
+        val snippet = text.substring(start, end).trim()
+        val prefix = if (start > 0) "…" else ""
+        val suffix = if (end < text.length) "…" else ""
+        return "$prefix$snippet$suffix"
+    }
 }

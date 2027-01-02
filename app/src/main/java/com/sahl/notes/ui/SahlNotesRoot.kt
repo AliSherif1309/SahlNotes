@@ -33,6 +33,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tag
+import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -68,6 +70,7 @@ import com.sahl.notes.R
 import com.sahl.notes.data.AppLanguage
 import com.sahl.notes.data.NoteWithDetails
 import com.sahl.notes.data.SahlTasksHandoff
+import com.sahl.notes.export.NoteMarkdownExporter
 import com.sahl.notes.export.NotePdfExporter
 import com.sahl.notes.security.BiometricVault
 import com.sahl.notes.ui.theme.EmeraldAccent
@@ -273,12 +276,34 @@ fun SahlNotesRoot(
                         NavigationDrawerItem(
                             label = { Text(stringResource(R.string.nav_notes)) },
                             icon = { Icon(Icons.Rounded.Description, contentDescription = null) },
+                            badge = {
+                                if (homeState.activeNoteCount > 0) {
+                                    Text(
+                                        text = homeState.activeNoteCount.toString(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = GoldAccent
+                                    )
+                                }
+                            },
                             selected = screen is ScreenRoute.Home &&
                                 homeState.destination == NavDestination.NOTES &&
-                                homeState.filterState.labelIds.isEmpty(),
+                                homeState.filterState.labelIds.isEmpty() &&
+                                homeState.filterState.hashtag.isNullOrBlank(),
                             onClick = {
                                 scope.launch { drawerState.close() }
                                 viewModel.selectFilter(NotesFilter.All)
+                            },
+                            colors = drawerItemColors,
+                            shape = RoundedCornerShape(14.dp)
+                        )
+
+                        NavigationDrawerItem(
+                            label = { Text(stringResource(R.string.daily_note_action)) },
+                            icon = { Icon(Icons.Rounded.Today, contentDescription = null, tint = GoldAccent) },
+                            selected = false,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                viewModel.openOrCreateDailyNote(context)
                             },
                             colors = drawerItemColors,
                             shape = RoundedCornerShape(14.dp)
@@ -301,6 +326,7 @@ fun SahlNotesRoot(
                                 val isSelected = screen is ScreenRoute.Home &&
                                     homeState.destination == NavDestination.NOTES &&
                                     label.id in homeState.filterState.labelIds
+                                val labelCount = homeState.labelNoteCounts[label.id] ?: 0
                                 NavigationDrawerItem(
                                     label = {
                                         Text(
@@ -316,6 +342,15 @@ fun SahlNotesRoot(
                                             contentDescription = null
                                         )
                                     },
+                                    badge = {
+                                        if (labelCount > 0) {
+                                            Text(
+                                                text = labelCount.toString(),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = TextSecondary
+                                            )
+                                        }
+                                    },
                                     selected = isSelected,
                                     onClick = {
                                         scope.launch { drawerState.close() }
@@ -328,6 +363,55 @@ fun SahlNotesRoot(
                             }
                         }
 
+                        if (homeState.topHashtags.isNotEmpty()) {
+                            HorizontalDivider(
+                                color = EmeraldBorder.copy(alpha = 0.6f),
+                                modifier = Modifier.padding(vertical = 6.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.drawer_hashtags_header),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = GoldAccent,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                            )
+                            homeState.topHashtags.forEach { (tag, count) ->
+                                val isSelected = screen is ScreenRoute.Home &&
+                                    homeState.destination == NavDestination.NOTES &&
+                                    homeState.filterState.hashtag.equals(tag, ignoreCase = true)
+                                NavigationDrawerItem(
+                                    label = {
+                                        Text(
+                                            text = "#$tag",
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                textDirection = TextDirection.Content
+                                            )
+                                        )
+                                    },
+                                    icon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Tag,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    badge = {
+                                        Text(
+                                            text = count.toString(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextSecondary
+                                        )
+                                    },
+                                    selected = isSelected,
+                                    onClick = {
+                                        scope.launch { drawerState.close() }
+                                        viewModel.selectHashtagFilter(tag)
+                                    },
+                                    colors = drawerItemColors,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.padding(start = 8.dp)
+                                )
+                            }
+                        }
+
                         HorizontalDivider(
                             color = EmeraldBorder.copy(alpha = 0.6f),
                             modifier = Modifier.padding(vertical = 6.dp)
@@ -336,6 +420,15 @@ fun SahlNotesRoot(
                         NavigationDrawerItem(
                             label = { Text(stringResource(R.string.nav_archive)) },
                             icon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
+                            badge = {
+                                if (homeState.archivedNoteCount > 0) {
+                                    Text(
+                                        text = homeState.archivedNoteCount.toString(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary
+                                    )
+                                }
+                            },
                             selected = screen is ScreenRoute.Home && homeState.destination == NavDestination.ARCHIVE,
                             onClick = {
                                 scope.launch { drawerState.close() }
@@ -348,6 +441,15 @@ fun SahlNotesRoot(
                         NavigationDrawerItem(
                             label = { Text(stringResource(R.string.nav_trash)) },
                             icon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
+                            badge = {
+                                if (homeState.trashedNoteCount > 0) {
+                                    Text(
+                                        text = homeState.trashedNoteCount.toString(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary
+                                    )
+                                }
+                            },
                             selected = screen is ScreenRoute.Home && homeState.destination == NavDestination.TRASH,
                             onClick = {
                                 scope.launch { drawerState.close() }
@@ -387,6 +489,10 @@ fun SahlNotesRoot(
                         onOpenDrawer = { scope.launch { drawerState.open() } },
                         onReturnToNotes = { viewModel.selectDestination(NavDestination.NOTES) },
                         onSearchChange = viewModel::updateSearchQuery,
+                        onCommitSearch = viewModel::commitSearchQuery,
+                        onRemoveRecentSearch = viewModel::removeRecentSearch,
+                        onClearRecentSearches = viewModel::clearRecentSearches,
+                        onOpenDailyNote = { viewModel.openOrCreateDailyNote(context) },
                         onToggleGridView = viewModel::toggleGridView,
                         onSelectSortOrder = viewModel::setSortOrder,
                         onSelectCardDensity = viewModel::setCardDensity,
@@ -411,6 +517,29 @@ fun SahlNotesRoot(
                             viewModel.createLabel(name, attachToNoteId = noteId)
                         },
                         onToggleArchive = { entry -> viewModel.toggleArchive(entry.note) },
+                        onDuplicateNote = { entry ->
+                            viewModel.duplicateNote(entry.note.id, openCopy = false) {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.note_duplicated_toast),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        onExportMarkdown = { entry ->
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) {
+                                    NoteMarkdownExporter.shareMarkdown(context, entry)
+                                }
+                                if (!ok) {
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.export_markdown_failed),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        },
                         onExportPdf = { entry ->
                             scope.launch {
                                 val ok = withContext(Dispatchers.IO) {
@@ -459,6 +588,7 @@ fun SahlNotesRoot(
                 ScreenRoute.Labels -> {
                     LabelsScreen(
                         labels = labels,
+                        labelNoteCounts = homeState.labelNoteCounts,
                         onBack = viewModel::returnHome,
                         onCreateLabel = { viewModel.createLabel(it) },
                         onRenameLabel = viewModel::renameLabel,

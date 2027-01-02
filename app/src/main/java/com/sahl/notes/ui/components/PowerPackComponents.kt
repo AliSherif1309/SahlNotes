@@ -1,9 +1,14 @@
 package com.sahl.notes.ui.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +23,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +37,7 @@ import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -42,6 +49,7 @@ import androidx.compose.material.icons.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,6 +73,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -89,6 +98,7 @@ import com.sahl.notes.domain.NoteRevisionHelper
 import com.sahl.notes.domain.NoteTemplates
 import com.sahl.notes.domain.RichNoteParser
 import com.sahl.notes.domain.TemplateId
+import com.sahl.notes.ui.theme.DangerRed
 import com.sahl.notes.ui.theme.EmeraldAccent
 import com.sahl.notes.ui.theme.EmeraldBackground
 import com.sahl.notes.ui.theme.EmeraldBorder
@@ -237,6 +247,7 @@ fun ChecklistSmartHeader(
 @Composable
 fun TemplatesPickerSheet(
     customTemplates: List<CustomTemplateEntity> = emptyList(),
+    onOpenDailyNote: (() -> Unit)? = null,
     onSelectTemplate: (TemplateId) -> Unit,
     onSelectCustomTemplate: (String) -> Unit = {},
     onDeleteCustomTemplate: (String) -> Unit = {},
@@ -281,6 +292,60 @@ fun TemplatesPickerSheet(
                         contentDescription = stringResource(R.string.close),
                         tint = TextSecondary
                     )
+                }
+            }
+
+            if (onOpenDailyNote != null) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = NoteColor.GOLD.surfaceColor(),
+                    border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable {
+                            onDismiss()
+                            onOpenDailyNote()
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = EmeraldSoft,
+                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.6f)),
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Today,
+                                    contentDescription = null,
+                                    tint = GoldAccent,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.daily_note_action),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = GoldAccent
+                            )
+                            Text(
+                                text = stringResource(R.string.daily_note_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
 
@@ -453,6 +518,7 @@ fun TemplatesPickerSheet(
 @Composable
 fun VersionHistorySheet(
     revisions: List<NoteRevisionEntity>,
+    currentBodyPreview: String = "",
     onRestore: (NoteRevisionEntity) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -546,6 +612,20 @@ fun VersionHistorySheet(
                         val fullPreview = remember(rev.id, rev.body, rev.checklistJson) {
                             NoteRevisionHelper.formatRevisionPreview(rev, maxLines = 18)
                         }
+                        val revDiffText = remember(rev.id, rev.body, rev.checklistJson) {
+                            if (rev.type == NoteType.CHECKLIST) {
+                                NoteRevisionHelper.decodeChecklistItems(rev.noteId, rev.checklistJson)
+                                    .joinToString("\n") { item ->
+                                        if (item.isChecked) "[x] ${item.text}" else "[ ] ${item.text}"
+                                    }
+                            } else {
+                                rev.body
+                            }
+                        }
+                        val diffSummary = remember(rev.id, revDiffText, currentBodyPreview) {
+                            if (currentBodyPreview.isBlank()) null
+                            else NoteRevisionHelper.computeDiff(revDiffText, currentBodyPreview, maxPreviewLines = 10)
+                        }
                         val itemCount = remember(rev.id, rev.checklistJson) {
                             if (rev.type == NoteType.CHECKLIST) {
                                 NoteRevisionHelper.decodeChecklistItems(rev.noteId, rev.checklistJson).size
@@ -582,12 +662,28 @@ fun VersionHistorySheet(
                                         style = MaterialTheme.typography.labelMedium,
                                         color = GoldAccent
                                     )
-                                    if (rev.type == NoteType.CHECKLIST) {
-                                        Text(
-                                            text = stringResource(R.string.version_snapshot_checklist_count, itemCount),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MintConfirm
-                                        )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        if (diffSummary != null && (diffSummary.addedCount > 0 || diffSummary.removedCount > 0)) {
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.version_diff_summary_fmt,
+                                                    diffSummary.addedCount,
+                                                    diffSummary.removedCount
+                                                ),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                                color = MintConfirm
+                                            )
+                                        }
+                                        if (rev.type == NoteType.CHECKLIST) {
+                                            Text(
+                                                text = stringResource(R.string.version_snapshot_checklist_count, itemCount),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MintConfirm
+                                            )
+                                        }
                                     }
                                 }
 
@@ -618,6 +714,50 @@ fun VersionHistorySheet(
 
                                 AnimatedVisibility(visible = isExpanded) {
                                     Column {
+                                        if (diffSummary != null && diffSummary.lines.isNotEmpty() &&
+                                            (diffSummary.addedCount > 0 || diffSummary.removedCount > 0)
+                                        ) {
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = EmeraldBackground.copy(alpha = 0.7f),
+                                                border = BorderStroke(1.dp, EmeraldBorder),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    Text(
+                                                        text = stringResource(R.string.version_diff_header),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = TextMuted
+                                                    )
+                                                    diffSummary.lines.forEach { dLine ->
+                                                        val prefix = when (dLine.kind) {
+                                                            NoteRevisionHelper.DiffLineKind.ADDED -> "+ "
+                                                            NoteRevisionHelper.DiffLineKind.REMOVED -> "− "
+                                                            NoteRevisionHelper.DiffLineKind.CONTEXT -> "  "
+                                                        }
+                                                        val color = when (dLine.kind) {
+                                                            NoteRevisionHelper.DiffLineKind.ADDED -> MintConfirm
+                                                            NoteRevisionHelper.DiffLineKind.REMOVED -> DangerRed
+                                                            NoteRevisionHelper.DiffLineKind.CONTEXT -> TextSecondary
+                                                        }
+                                                        Text(
+                                                            text = "$prefix${dLine.text}",
+                                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                                fontFamily = FontFamily.Monospace,
+                                                                textDirection = TextDirection.Content
+                                                            ),
+                                                            color = color,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
                                         Spacer(modifier = Modifier.height(6.dp))
                                         HorizontalDivider(color = EmeraldBorder.copy(alpha = 0.5f))
                                         Spacer(modifier = Modifier.height(8.dp))
@@ -668,9 +808,12 @@ fun MarkdownPreviewView(
     onOpenUrl: (String) -> Unit,
     onClickHashtag: (String) -> Unit,
     onClickWikiLink: (String) -> Unit,
+    onToggleTaskLine: ((Int) -> Unit)? = null,
     onSendTaskLineToSahlTasks: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val copiedMsg = stringResource(R.string.code_copied_toast)
     val blocks = remember(body) { RichNoteParser.parseBlocks(body) }
     if (blocks.isEmpty()) {
         Text(
@@ -753,8 +896,15 @@ fun MarkdownPreviewView(
                 }
 
                 is MarkdownBlock.TaskItem -> {
+                    val canToggle = onToggleTaskLine != null && block.lineIndex >= 0
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = canToggle) {
+                                if (block.lineIndex >= 0) onToggleTaskLine?.invoke(block.lineIndex)
+                            }
+                            .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -764,7 +914,7 @@ fun MarkdownPreviewView(
                             tint = if (block.checked) MintConfirm else TextSecondary,
                             modifier = Modifier
                                 .padding(top = 2.dp)
-                                .size(18.dp)
+                                .size(19.dp)
                         )
                         RichInlineText(
                             text = block.text,
@@ -788,6 +938,124 @@ fun MarkdownPreviewView(
                                     tint = MintConfirm,
                                     modifier = Modifier.size(15.dp)
                                 )
+                            }
+                        }
+                    }
+                }
+
+                is MarkdownBlock.CodeBlock -> {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = EmeraldSurfaceElevated,
+                        border = BorderStroke(1.dp, EmeraldBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(EmeraldBackground.copy(alpha = 0.55f))
+                                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = block.language.ifBlank { stringResource(R.string.code_block_label) },
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = GoldAccent
+                                )
+                                IconButton(
+                                    onClick = {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        cm?.setPrimaryClip(ClipData.newPlainText("code", block.code))
+                                        Toast.makeText(context, copiedMsg, Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ContentCopy,
+                                        contentDescription = stringResource(R.string.copy_code),
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            HorizontalDivider(color = EmeraldBorder.copy(alpha = 0.6f))
+                            Text(
+                                text = block.code,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    textDirection = TextDirection.Ltr
+                                ),
+                                color = MintConfirm,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(12.dp)
+                            )
+                        }
+                    }
+                }
+
+                MarkdownBlock.Divider -> {
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = GoldAccent.copy(alpha = 0.45f),
+                        modifier = Modifier.padding(vertical = 6.dp)
+                    )
+                }
+
+                is MarkdownBlock.Table -> {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = EmeraldSurfaceElevated,
+                        border = BorderStroke(1.dp, EmeraldBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    ) {
+                        Column {
+                            Row(
+                                modifier = Modifier.background(GoldAccent.copy(alpha = 0.14f))
+                            ) {
+                                block.headers.forEach { header ->
+                                    Text(
+                                        text = header,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            textDirection = TextDirection.Content
+                                        ),
+                                        color = GoldAccent,
+                                        modifier = Modifier
+                                            .widthIn(min = 96.dp, max = 220.dp)
+                                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                            HorizontalDivider(color = GoldAccent.copy(alpha = 0.35f))
+                            block.rows.forEachIndexed { rIdx, rowCells ->
+                                val rowBg = if (rIdx % 2 == 1) {
+                                    EmeraldBackground.copy(alpha = 0.3f)
+                                } else {
+                                    Color.Transparent
+                                }
+                                Row(modifier = Modifier.background(rowBg)) {
+                                    rowCells.forEach { cell ->
+                                        Text(
+                                            text = cell,
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                textDirection = TextDirection.Content
+                                            ),
+                                            color = TextPrimary,
+                                            modifier = Modifier
+                                                .widthIn(min = 96.dp, max = 220.dp)
+                                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                                        )
+                                    }
+                                }
+                                if (rIdx < block.rows.lastIndex) {
+                                    HorizontalDivider(color = EmeraldBorder.copy(alpha = 0.5f))
+                                }
                             }
                         }
                     }

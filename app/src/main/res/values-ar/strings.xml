@@ -468,4 +468,32 @@
     <string name="widget_quick_bar_name">إضافة سريعة (١×٤)</string>
     <string name="widget_quick_bar_description">شريط سريع لإنشاء ملاحظة أو قائمة أو تسجيل صوتي أو مسح ضوئي بضغطة</string>
     <string name="widget_quick_camera_ocr">مسح ضوئي OCR</string>
+
+    <!-- v0.6.0 "10x Better" Leap -->
+    <string name="format_strikethrough">يتوسطه خط</string>
+    <string name="format_code_block">مقطع برمجي</string>
+    <string name="format_divider">فاصل أفقي</string>
+    <string name="format_timestamp">إدراج التاريخ والوقت</string>
+    <string name="code_block_label">كود</string>
+    <string name="copy_code">نسخ الكود</string>
+    <string name="code_copied_toast">تم نسخ الكود</string>
+    <string name="focus_mode">وضع التركيز</string>
+    <string name="exit_focus_mode">إنهاء التركيز</string>
+    <string name="duplicate_note">تكرار الملاحظة</string>
+    <string name="note_copy_suffix">(نسخة)</string>
+    <string name="note_duplicated_toast">تم تكرار الملاحظة</string>
+    <string name="export_markdown">تصدير Markdown (.md)</string>
+    <string name="export_markdown_failed">تعذر تصدير ملف Markdown</string>
+    <string name="checklist_check_all">تحديد الكل</string>
+    <string name="checklist_sort_az">ترتيب أبجدي</string>
+    <string name="daily_note_action">مذكرة اليوم</string>
+    <string name="daily_note_subtitle">افتح أو ابدأ تدوينة اليوم</string>
+    <string name="daily_note_title_fmt">مذكرة اليوم — %1$s</string>
+    <string name="daily_note_body_template">## التركيز\n- [ ] \n\n## ملاحظات\n\n## امتنان\n- </string>
+    <string name="drawer_hashtags_header">الوسوم</string>
+    <string name="search_results_count_fmt">%1$d نتيجة</string>
+    <string name="search_recent_label">عمليات البحث الأخيرة</string>
+    <string name="search_recent_clear">مسح</string>
+    <string name="version_diff_summary_fmt">+%1$d / −%2$d</string>
+    <string name="version_diff_header">التغييرات منذ هذه النسخة</string>
 </resources>

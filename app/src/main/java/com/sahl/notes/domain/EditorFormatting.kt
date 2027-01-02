@@ -2,16 +2,23 @@ package com.sahl.notes.domain
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.ceil
 
 enum class MarkdownFormatAction {
     BOLD,
     ITALIC,
+    STRIKETHROUGH,
     HEADING,
     BULLET,
     CHECKLIST,
     QUOTE,
     CODE,
+    CODE_BLOCK,
+    DIVIDER,
+    TIMESTAMP,
     WIKI_LINK
 }
 
@@ -43,20 +50,125 @@ object MarkdownFormatter {
         text: String,
         selectionStart: Int,
         selectionEnd: Int,
-        action: MarkdownFormatAction
+        action: MarkdownFormatAction,
+        timestampText: String? = null
     ): FormattedTextResult {
         val safeStart = selectionStart.coerceIn(0, text.length)
         val safeEnd = selectionEnd.coerceIn(safeStart, text.length)
         return when (action) {
             MarkdownFormatAction.BOLD -> wrapSelection(text, safeStart, safeEnd, "**", "**")
             MarkdownFormatAction.ITALIC -> wrapSelection(text, safeStart, safeEnd, "*", "*")
+            MarkdownFormatAction.STRIKETHROUGH -> wrapSelection(text, safeStart, safeEnd, "~~", "~~")
             MarkdownFormatAction.CODE -> wrapSelection(text, safeStart, safeEnd, "`", "`")
+            MarkdownFormatAction.CODE_BLOCK -> insertCodeBlock(text, safeStart, safeEnd)
+            MarkdownFormatAction.DIVIDER -> insertBlockToken(text, safeStart, safeEnd, "---")
+            MarkdownFormatAction.TIMESTAMP -> {
+                val stamp = timestampText?.takeIf { it.isNotBlank() }
+                    ?: SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
+                val before = text.substring(0, safeStart)
+                val after = text.substring(safeEnd)
+                val newText = before + stamp + after
+                val pos = safeStart + stamp.length
+                FormattedTextResult(newText, pos, pos)
+            }
             MarkdownFormatAction.WIKI_LINK -> wrapSelection(text, safeStart, safeEnd, "[[", "]]")
             MarkdownFormatAction.HEADING -> prefixLine(text, safeStart, safeEnd, "## ")
             MarkdownFormatAction.BULLET -> prefixLine(text, safeStart, safeEnd, "- ")
             MarkdownFormatAction.CHECKLIST -> prefixLine(text, safeStart, safeEnd, "- [ ] ")
             MarkdownFormatAction.QUOTE -> prefixLine(text, safeStart, safeEnd, "> ")
         }
+    }
+
+    private fun insertCodeBlock(text: String, start: Int, end: Int): FormattedTextResult {
+        val before = text.substring(0, start)
+        val selected = text.substring(start, end)
+        val after = text.substring(end)
+        val leadingNewline = if (before.isEmpty() || before.endsWith("\n")) "" else "\n"
+        val trailingNewline = if (after.isEmpty() || after.startsWith("\n")) "" else "\n"
+        val prefix = "$leadingNewline```\n"
+        val suffix = "\n```$trailingNewline"
+        val newText = before + prefix + selected + suffix + after
+        val cursorStart = before.length + prefix.length
+        return FormattedTextResult(newText, cursorStart, cursorStart + selected.length)
+    }
+
+    private fun insertBlockToken(text: String, start: Int, end: Int, token: String): FormattedTextResult {
+        val before = text.substring(0, start)
+        val after = text.substring(end)
+        val leading = when {
+            before.isEmpty() -> ""
+            before.endsWith("\n") -> ""
+            else -> "\n"
+        }
+        val trailing = "\n"
+        val insertion = "$leading$token$trailing"
+        val newText = before + insertion + after
+        val pos = before.length + insertion.length
+        return FormattedTextResult(newText, pos, pos)
+    }
+
+    private val smartTaskRegex = Regex("""^(\s*[-*•]\s+)\[([ xX])]\s*(.*)$""")
+    private val smartBulletRegex = Regex("""^(\s*[-*•]\s+)(.*)$""")
+    private val smartNumberedRegex = Regex("""^(\s*)(\d+)([.)]\s+)(.*)$""")
+    private val smartQuoteRegex = Regex("""^(\s*>\s+)(.*)$""")
+
+    /**
+     * Continues Markdown lists/tasks/quotes automatically when pressing Enter, or cleanly exits
+     * the list when pressing Enter on an empty list item line.
+     */
+    fun applySmartNewline(
+        previousText: String,
+        newText: String,
+        newCursor: Int
+    ): FormattedTextResult? {
+        if (newText.length != previousText.length + 1) return null
+        if (newCursor !in 1..newText.length) return null
+        if (newText[newCursor - 1] != '\n') return null
+
+        val insertedIndex = newCursor - 1
+        val lineStart = newText.lastIndexOf('\n', (insertedIndex - 1).coerceAtLeast(0)).let {
+            if (insertedIndex == 0 || it < 0) 0 else it + 1
+        }
+        val prevLine = newText.substring(lineStart, insertedIndex)
+
+        fun exitEmptyLine(): FormattedTextResult {
+            val cleaned = newText.removeRange(lineStart, insertedIndex + 1)
+            return FormattedTextResult(cleaned, lineStart, lineStart)
+        }
+
+        fun insertContinuation(prefix: String): FormattedTextResult {
+            val updated = newText.substring(0, newCursor) + prefix + newText.substring(newCursor)
+            val pos = newCursor + prefix.length
+            return FormattedTextResult(updated, pos, pos)
+        }
+
+        smartTaskRegex.matchEntire(prevLine)?.let { m ->
+            val content = m.groupValues[3]
+            return if (content.isBlank()) exitEmptyLine()
+            else insertContinuation("${m.groupValues[1]}[ ] ")
+        }
+
+        smartBulletRegex.matchEntire(prevLine)?.let { m ->
+            val content = m.groupValues[2]
+            return if (content.isBlank()) exitEmptyLine()
+            else insertContinuation(m.groupValues[1])
+        }
+
+        smartNumberedRegex.matchEntire(prevLine)?.let { m ->
+            val content = m.groupValues[4]
+            if (content.isBlank()) return exitEmptyLine()
+            val num = m.groupValues[2].toIntOrNull() ?: return null
+            val nextPrefix = "${m.groupValues[1]}${num + 1}${m.groupValues[3]}"
+            return insertContinuation(nextPrefix)
+        }
+
+        smartQuoteRegex.matchEntire(prevLine)?.let { m ->
+            val content = m.groupValues[2]
+            return if (content.isBlank()) exitEmptyLine()
+            else insertContinuation(m.groupValues[1])
+        }
+
+        return null
     }
 
     private fun wrapSelection(
@@ -210,5 +322,98 @@ object VoiceMarkerCodec {
                 }
             }.sortedBy { it.positionMs }
         }.getOrDefault(emptyList())
+    }
+}
+
+/**
+ * Pure-JVM detector and inserter for inline `[[Wiki Link]]` and `#hashtag` autocomplete chips.
+ */
+object InlineAutocomplete {
+    enum class TriggerKind {
+        WIKI_LINK,
+        HASHTAG
+    }
+
+    data class AutocompleteTrigger(
+        val kind: TriggerKind,
+        val query: String,
+        val replaceStart: Int,
+        val replaceEnd: Int
+    )
+
+    private val hashtagCharsRegex = Regex("""^[\p{L}\p{N}_-]{0,40}$""")
+    private val boundaryChars = setOf('(', '[', '{', '،', '؛')
+
+    fun detectTrigger(text: String, cursor: Int): AutocompleteTrigger? {
+        if (text.isEmpty() || cursor <= 0) return null
+        val safeCursor = cursor.coerceIn(0, text.length)
+        val lineStart = text.lastIndexOf('\n', safeCursor - 1).let { if (it < 0) 0 else it + 1 }
+        val lineBeforeCursor = text.substring(lineStart, safeCursor)
+
+        // Check unclosed `[[` on the current line first
+        val lastOpenBracket = lineBeforeCursor.lastIndexOf("[[")
+        if (lastOpenBracket >= 0) {
+            val afterOpen = lineBeforeCursor.substring(lastOpenBracket + 2)
+            if (!afterOpen.contains("]]") && !afterOpen.contains(']')) {
+                return AutocompleteTrigger(
+                    kind = TriggerKind.WIKI_LINK,
+                    query = afterOpen,
+                    replaceStart = lineStart + lastOpenBracket,
+                    replaceEnd = safeCursor
+                )
+            }
+        }
+
+        // Check `#` hashtag trigger on the current line
+        val lastHash = lineBeforeCursor.lastIndexOf('#')
+        if (lastHash >= 0) {
+            val precededOk = lastHash == 0 ||
+                lineBeforeCursor[lastHash - 1].isWhitespace() ||
+                lineBeforeCursor[lastHash - 1] in boundaryChars
+            if (precededOk) {
+                val query = lineBeforeCursor.substring(lastHash + 1)
+                if (hashtagCharsRegex.matches(query)) {
+                    return AutocompleteTrigger(
+                        kind = TriggerKind.HASHTAG,
+                        query = query,
+                        replaceStart = lineStart + lastHash,
+                        replaceEnd = safeCursor
+                    )
+                }
+            }
+        }
+
+        return null
+    }
+
+    fun applySuggestion(
+        text: String,
+        trigger: AutocompleteTrigger,
+        suggestion: String
+    ): FormattedTextResult {
+        val safeStart = trigger.replaceStart.coerceIn(0, text.length)
+        val safeEnd = trigger.replaceEnd.coerceIn(safeStart, text.length)
+        val before = text.substring(0, safeStart)
+        val after = text.substring(safeEnd)
+        val cleanSuggestion = suggestion.trim().removePrefix("#")
+
+        val replacement = when (trigger.kind) {
+            TriggerKind.WIKI_LINK -> {
+                val trimmedAfter = if (after.startsWith("]]")) after.removePrefix("]]") else after
+                val needsSpace = trimmedAfter.isEmpty() || !trimmedAfter.first().isWhitespace()
+                val inserted = "[[$cleanSuggestion]]" + if (needsSpace) " " else ""
+                val newText = before + inserted + trimmedAfter
+                val pos = before.length + inserted.length
+                return FormattedTextResult(newText, pos, pos)
+            }
+            TriggerKind.HASHTAG -> {
+                val needsSpace = after.isEmpty() || !after.first().isWhitespace()
+                "#$cleanSuggestion" + if (needsSpace) " " else ""
+            }
+        }
+
+        val newText = before + replacement + after
+        val pos = before.length + replacement.length
+        return FormattedTextResult(newText, pos, pos)
     }
 }
