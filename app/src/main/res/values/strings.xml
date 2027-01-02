@@ -468,4 +468,32 @@
     <string name="widget_quick_bar_name">SahlNotes Quick Capture (1×4)</string>
     <string name="widget_quick_bar_description">Instant 1-tap Note, Checklist, Voice, or Camera OCR capture bar</string>
     <string name="widget_quick_camera_ocr">Camera OCR</string>
+
+    <!-- v0.6.0 "10x Better" Leap -->
+    <string name="format_strikethrough">Strikethrough</string>
+    <string name="format_code_block">Code block</string>
+    <string name="format_divider">Divider</string>
+    <string name="format_timestamp">Insert date/time</string>
+    <string name="code_block_label">Code</string>
+    <string name="copy_code">Copy code</string>
+    <string name="code_copied_toast">Code copied</string>
+    <string name="focus_mode">Focus mode</string>
+    <string name="exit_focus_mode">Exit focus</string>
+    <string name="duplicate_note">Duplicate note</string>
+    <string name="note_copy_suffix">(Copy)</string>
+    <string name="note_duplicated_toast">Note duplicated</string>
+    <string name="export_markdown">Export Markdown (.md)</string>
+    <string name="export_markdown_failed">Could not export Markdown</string>
+    <string name="checklist_check_all">Check all</string>
+    <string name="checklist_sort_az">Sort A–Z</string>
+    <string name="daily_note_action">Today\'s Daily Note</string>
+    <string name="daily_note_subtitle">Open or start today\'s journal entry</string>
+    <string name="daily_note_title_fmt">Daily Note — %1$s</string>
+    <string name="daily_note_body_template">## Focus\n- [ ] \n\n## Notes\n\n## Gratitude\n- </string>
+    <string name="drawer_hashtags_header">Hashtags</string>
+    <string name="search_results_count_fmt">%1$d result(s)</string>
+    <string name="search_recent_label">Recent searches</string>
+    <string name="search_recent_clear">Clear</string>
+    <string name="version_diff_summary_fmt">+%1$d / −%2$d</string>
+    <string name="version_diff_header">Changes since this snapshot</string>
 </resources>

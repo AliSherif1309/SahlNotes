@@ -74,6 +74,7 @@ import com.sahl.notes.ui.theme.TextSecondary
 @Composable
 fun LabelsScreen(
     labels: List<LabelEntity>,
+    labelNoteCounts: Map<String, Int> = emptyMap(),
     onBack: () -> Unit,
     onCreateLabel: (String) -> Unit,
     onRenameLabel: (String, String) -> Unit,
@@ -211,6 +212,21 @@ fun LabelsScreen(
                                 color = TextPrimary,
                                 modifier = Modifier.weight(1f)
                             )
+                            val count = labelNoteCounts[label.id] ?: 0
+                            if (count > 0) {
+                                Surface(
+                                    shape = RoundedCornerShape(99.dp),
+                                    color = EmeraldChip,
+                                    border = BorderStroke(1.dp, EmeraldBorder)
+                                ) {
+                                    Text(
+                                        text = count.toString(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = GoldAccent,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                             IconButton(
                                 onClick = {
                                     renameTarget = label

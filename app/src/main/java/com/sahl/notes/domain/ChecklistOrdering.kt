@@ -120,6 +120,21 @@ object ChecklistOrdering {
     ): List<ChecklistItemEntity> =
         reindexGrouped(items.map { if (it.isChecked) it.copy(isChecked = false, updatedAtMs = nowMs) else it })
 
+    fun checkAll(
+        items: List<ChecklistItemEntity>,
+        nowMs: Long = System.currentTimeMillis()
+    ): List<ChecklistItemEntity> =
+        reindexGrouped(items.map { if (!it.isChecked && it.text.isNotBlank()) it.copy(isChecked = true, updatedAtMs = nowMs) else it })
+
+    fun sortActiveAlphabetically(items: List<ChecklistItemEntity>): List<ChecklistItemEntity> {
+        val grouped = group(items)
+        val sortedActive = grouped.active.sortedBy { it.text.lowercase() }
+        val combined = sortedActive + grouped.completed
+        return combined.mapIndexed { index, item ->
+            if (item.position == index) item else item.copy(position = index)
+        }
+    }
+
     fun deleteCompleted(items: List<ChecklistItemEntity>): List<ChecklistItemEntity> =
         reindexGrouped(items.filter { !it.isChecked })
 

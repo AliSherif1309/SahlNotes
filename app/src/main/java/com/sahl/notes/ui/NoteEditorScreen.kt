@@ -189,21 +189,29 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.FindInPage
 import androidx.compose.material.icons.rounded.FormatIndentDecrease
 import androidx.compose.material.icons.rounded.FormatIndentIncrease
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.SortByAlpha
 import com.sahl.notes.domain.ArabicSearchNormalizer
 import com.sahl.notes.domain.EditorUndoManager
+import com.sahl.notes.domain.InlineAutocomplete
 import com.sahl.notes.domain.MarkdownFormatAction
 import com.sahl.notes.domain.MarkdownFormatter
 import com.sahl.notes.domain.VoiceMarkerCodec
 import com.sahl.notes.domain.VoiceTimestampMarker
+import com.sahl.notes.export.NoteMarkdownExporter
 import com.sahl.notes.ui.components.BacklinksFooterCard
 import com.sahl.notes.ui.components.DocumentScanPreviewDialog
 import com.sahl.notes.ui.components.EditorFormattingToolbar
 import com.sahl.notes.ui.components.FindInNoteBar
+import com.sahl.notes.ui.components.InlineAutocompleteStrip
 import com.sahl.notes.ui.components.SketchPadDialog
 import com.sahl.notes.ui.theme.GoldAccentDim
 import com.sahl.notes.ui.theme.PrimaryFill
@@ -321,7 +329,14 @@ fun NoteEditorScreen(
     val context = LocalContext.current
     val observedNote by viewModel.observeNote(noteId).collectAsState(initial = null)
     val revisions by viewModel.observeRevisions(noteId).collectAsState(initial = emptyList())
+    val autocompleteNoteTitles by viewModel.autocompleteNoteTitles.collectAsState()
+    val autocompleteHashtags by viewModel.autocompleteHashtags.collectAsState()
     val sahlTasksInstalled = remember(context) { SahlTasksHandoff.isInstalled(context) }
+
+    val bodyFocusRequester = remember(noteId) { FocusRequester() }
+    val newChecklistFocusRequester = remember(noteId) { FocusRequester() }
+    var autoFocusDone by remember(noteId) { mutableStateOf(false) }
+    var isFocusMode by remember(noteId) { mutableStateOf(false) }
 
     var initialized by remember(noteId) { mutableStateOf(false) }
     var title by remember(noteId) { mutableStateOf("") }
@@ -540,6 +555,17 @@ fun NoteEditorScreen(
         if (initialized && autoStartCameraOcr && !autoCameraOcrTriggered && !isTrashed) {
             autoCameraOcrTriggered = true
             launchCameraCapture(asDocumentScan = true)
+        }
+    }
+
+    LaunchedEffect(initialized, isNewlyCreated, autoStartVoice, autoStartCameraOcr) {
+        if (initialized && isNewlyCreated && !autoFocusDone && !autoStartVoice && !autoStartCameraOcr && !isTrashed) {
+            autoFocusDone = true
+            delay(180L)
+            runCatching {
+                if (noteType == NoteType.CHECKLIST) newChecklistFocusRequester.requestFocus()
+                else bodyFocusRequester.requestFocus()
+            }
         }
     }
 
@@ -900,7 +926,8 @@ fun NoteEditorScreen(
             .fillMaxSize()
             .background(animatedBg)
     ) {
-        // Always-visible Top App Bar with 48dp RTL-aware Back button
+        // Always-visible Top App Bar with 48dp RTL-aware Back button (hidden in serene Focus Mode)
+        if (!isFocusMode) {
         Surface(
             color = toolbarSurface,
             modifier = Modifier.fillMaxWidth()
@@ -1046,7 +1073,50 @@ fun NoteEditorScreen(
                                 if (!showFindBar) findQuery = ""
                             }
                         )
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (isFocusMode) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                                    contentDescription = null,
+                                    tint = GoldAccent
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = stringResource(
+                                        if (isFocusMode) R.string.exit_focus_mode else R.string.focus_mode
+                                    ),
+                                    color = TextPrimary
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                isFocusMode = !isFocusMode
+                            }
+                        )
                         if (!isLocked) {
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.FileCopy, contentDescription = null, tint = TextSecondary)
+                                },
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.duplicate_note),
+                                        color = TextPrimary
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    flushSave()
+                                    viewModel.duplicateNote(noteId, openCopy = true) {
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.note_duplicated_toast),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            )
                             DropdownMenuItem(
                                 leadingIcon = {
                                     Icon(Icons.Rounded.NoteAdd, contentDescription = null, tint = MintConfirm)
@@ -1113,6 +1183,35 @@ fun NoteEditorScreen(
                                 }
                             }
                         )
+                        if (!isLocked) {
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Description, contentDescription = null, tint = MintConfirm)
+                                },
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.export_markdown),
+                                        color = TextPrimary
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    flushSave()
+                                    scope.launch {
+                                        val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                            NoteMarkdownExporter.shareMarkdown(context, currentSnapshot)
+                                        }
+                                        if (!ok) {
+                                            Toast.makeText(
+                                                context,
+                                                context.getString(R.string.export_markdown_failed),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                }
+                            )
+                        }
                         if (sahlTasksInstalled) {
                             DropdownMenuItem(
                                 leadingIcon = {
@@ -1193,6 +1292,42 @@ fun NoteEditorScreen(
                                     dirty = true
                                 }
                             )
+                            if (groupedChecklist.active.isNotEmpty()) {
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.DoneAll, contentDescription = null, tint = MintConfirm)
+                                    },
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.checklist_check_all),
+                                            color = MintConfirm
+                                        )
+                                    },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        checklistItems = ChecklistOrdering.checkAll(checklistItems)
+                                        dirty = true
+                                    }
+                                )
+                            }
+                            if (groupedChecklist.active.size > 1) {
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.SortByAlpha, contentDescription = null, tint = TextSecondary)
+                                    },
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.checklist_sort_az),
+                                            color = TextPrimary
+                                        )
+                                    },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        checklistItems = ChecklistOrdering.sortActiveAlphabetically(checklistItems)
+                                        dirty = true
+                                    }
+                                )
+                            }
                             if (groupedChecklist.completed.isNotEmpty()) {
                                 DropdownMenuItem(
                                     text = {
@@ -1230,6 +1365,48 @@ fun NoteEditorScreen(
                     thickness = 1.dp,
                     color = if (noteColor == NoteColor.DEFAULT) EmeraldBorder else noteColor.borderColor()
                 )
+            }
+        }
+        } // end if (!isFocusMode) top bar
+
+        if (isFocusMode) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(
+                        WindowInsets.statusBars
+                            .union(WindowInsets.displayCutout)
+                            .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                    )
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(99.dp),
+                    color = EmeraldSurfaceElevated.copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .clickable { isFocusMode = false }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FullscreenExit,
+                            contentDescription = null,
+                            tint = GoldAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.exit_focus_mode),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = GoldAccent
+                        )
+                    }
+                }
             }
         }
 
@@ -1471,6 +1648,15 @@ fun NoteEditorScreen(
                                 onSelectHashtag(tag)
                             },
                             onClickWikiLink = { target -> handleWikiLinkTap(target) },
+                            onToggleTaskLine = if (!isTrashed) {
+                                { lineIndex ->
+                                    val updated = RichNoteParser.toggleTaskAtLine(bodyValue.text, lineIndex)
+                                    if (updated != bodyValue.text) {
+                                        bodyValue = TextFieldValue(updated, TextRange(updated.length))
+                                        dirty = true
+                                    }
+                                }
+                            } else null,
                             onSendTaskLineToSahlTasks = { taskLine ->
                                 SahlTasksHandoff.sendSingleItemToSahlTasks(
                                     context = context,
@@ -1502,7 +1688,18 @@ fun NoteEditorScreen(
                             onValueChange = { next ->
                                 if (!isTrashed) {
                                     val textChanged = next.text != bodyValue.text
-                                    bodyValue = next
+                                    val smart = if (textChanged) {
+                                        MarkdownFormatter.applySmartNewline(
+                                            previousText = bodyValue.text,
+                                            newText = next.text,
+                                            newCursor = next.selection.end
+                                        )
+                                    } else null
+                                    bodyValue = if (smart != null) {
+                                        TextFieldValue(smart.text, TextRange(smart.selectionStart, smart.selectionEnd))
+                                    } else {
+                                        next
+                                    }
                                     if (textChanged) dirty = true
                                 }
                             },
@@ -1516,6 +1713,7 @@ fun NoteEditorScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 260.dp)
+                                .focusRequester(bodyFocusRequester)
                         )
                     }
                 }
@@ -1775,13 +1973,15 @@ fun NoteEditorScreen(
                                     keyboardActions = KeyboardActions(
                                         onDone = { addChecklistItem(newChecklistText) }
                                     ),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(newChecklistFocusRequester)
                                 )
                             }
                             if (newChecklistText.isNotBlank()) {
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = MintConfirm,
+                                    color = PrimaryFill,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable { addChecklistItem(newChecklistText) }
@@ -1789,7 +1989,7 @@ fun NoteEditorScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Check,
                                         contentDescription = stringResource(R.string.checklist_add_item),
-                                        tint = EmeraldBackground,
+                                        tint = PrimaryInk,
                                         modifier = Modifier
                                             .padding(6.dp)
                                             .size(16.dp)
@@ -2057,12 +2257,60 @@ fun NoteEditorScreen(
         }
 
         // Floating Formatting Toolbar + Bottom Media/Action Toolbar (docked above keyboard)
-        if (!isTrashed) {
+        if (!isTrashed && !isFocusMode) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .imePadding()
             ) {
+                // Live inline `[[Wiki Link]]` & `#hashtag` autocomplete strip
+                if (noteType == NoteType.TEXT && !isPreviewMode) {
+                    val trigger = remember(bodyValue.text, bodyValue.selection) {
+                        if (bodyValue.selection.collapsed) {
+                            InlineAutocomplete.detectTrigger(bodyValue.text, bodyValue.selection.end)
+                        } else null
+                    }
+                    if (trigger != null) {
+                        val suggestions = remember(trigger, autocompleteNoteTitles, autocompleteHashtags, noteId) {
+                            val normQ = ArabicSearchNormalizer.normalize(trigger.query)
+                            when (trigger.kind) {
+                                InlineAutocomplete.TriggerKind.WIKI_LINK -> {
+                                    autocompleteNoteTitles
+                                        .asSequence()
+                                        .filter { it.first != noteId }
+                                        .map { it.second }
+                                        .filter {
+                                            normQ.isEmpty() || ArabicSearchNormalizer.normalize(it).contains(normQ)
+                                        }
+                                        .distinctBy { ArabicSearchNormalizer.normalize(it) }
+                                        .take(8)
+                                        .toList()
+                                }
+                                InlineAutocomplete.TriggerKind.HASHTAG -> {
+                                    autocompleteHashtags
+                                        .asSequence()
+                                        .filter {
+                                            normQ.isEmpty() || ArabicSearchNormalizer.normalize(it).contains(normQ)
+                                        }
+                                        .take(8)
+                                        .toList()
+                                }
+                            }
+                        }
+                        if (suggestions.isNotEmpty()) {
+                            InlineAutocompleteStrip(
+                                kind = trigger.kind,
+                                suggestions = suggestions,
+                                onSelect = { picked ->
+                                    val res = InlineAutocomplete.applySuggestion(bodyValue.text, trigger, picked)
+                                    bodyValue = TextFieldValue(res.text, TextRange(res.selectionStart, res.selectionEnd))
+                                    dirty = true
+                                }
+                            )
+                        }
+                    }
+                }
+
                 // Floating Formatting & Undo/Redo Toolbar
                 val liveUndoSnapshot = EditorUndoSnapshot(title, body, checklistItems)
                 val canUndoNow = remember(undoVersion, title, body, checklistItems) {
@@ -2351,8 +2599,18 @@ fun NoteEditorScreen(
     }
 
     if (showVersionHistorySheet) {
+        val currentDiffText = remember(noteType, body, checklistItems) {
+            if (noteType == NoteType.CHECKLIST) {
+                ChecklistOrdering.reindexGrouped(checklistItems).joinToString("\n") { item ->
+                    if (item.isChecked) "[x] ${item.text}" else "[ ] ${item.text}"
+                }
+            } else {
+                body
+            }
+        }
         VersionHistorySheet(
             revisions = revisions,
+            currentBodyPreview = currentDiffText,
             onRestore = { rev ->
                 scope.launch {
                     val restored = viewModel.restoreRevision(noteId, rev.id)

@@ -37,6 +37,10 @@ import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.automirrored.rounded.Sort
@@ -48,6 +52,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Menu
@@ -56,6 +61,7 @@ import androidx.compose.material.icons.rounded.PostAdd
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tag
+import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -64,10 +70,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -132,6 +141,10 @@ fun HomeScreen(
     onOpenDrawer: () -> Unit,
     onReturnToNotes: () -> Unit,
     onSearchChange: (String) -> Unit,
+    onCommitSearch: (String) -> Unit = {},
+    onRemoveRecentSearch: (String) -> Unit = {},
+    onClearRecentSearches: () -> Unit = {},
+    onOpenDailyNote: () -> Unit = {},
     onToggleGridView: () -> Unit,
     onSelectSortOrder: (NoteSortOrder) -> Unit,
     onSelectCardDensity: (CardDensity) -> Unit,
@@ -154,6 +167,8 @@ fun HomeScreen(
     onToggleNoteLabel: (String, String, Boolean) -> Unit,
     onCreateLabelForNote: (String, String) -> Unit,
     onToggleArchive: (NoteWithDetails) -> Unit,
+    onDuplicateNote: (NoteWithDetails) -> Unit = {},
+    onExportMarkdown: (NoteWithDetails) -> Unit = {},
     onExportPdf: (NoteWithDetails) -> Unit,
     onSendToSahlTasks: (NoteWithDetails) -> Unit,
     onMoveToTrash: (String) -> Unit,
@@ -180,6 +195,7 @@ fun HomeScreen(
     var showTemplatesSheet by remember { mutableStateOf(false) }
     var showSortSheet by remember { mutableStateOf(false) }
     var showConflictsSheet by remember { mutableStateOf(false) }
+    var searchFocused by remember { mutableStateOf(false) }
 
     // Multi-Select Batch Mode state
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -264,9 +280,45 @@ fun HomeScreen(
                         state.filterState.colorFilter != null,
                     onOpenDrawer = onOpenDrawer,
                     onSearchChange = onSearchChange,
+                    onSearchSubmit = { onCommitSearch(state.searchQuery) },
+                    onSearchFocusChange = { searchFocused = it },
                     onOpenSortSheet = { showSortSheet = true },
                     onToggleGridView = onToggleGridView
                 )
+
+                // Search 2.0: Result count pill when searching OR recent searches when focused & empty
+                if (state.searchQuery.isNotBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(99.dp),
+                            color = EmeraldSoft,
+                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f))
+                        ) {
+                            Text(
+                                text = stringResource(R.string.search_results_count_fmt, state.allDisplayedNotes.size),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = GoldAccent,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                } else if (searchFocused && state.recentSearches.isNotEmpty()) {
+                    RecentSearchesRow(
+                        recentSearches = state.recentSearches,
+                        onSelectQuery = { q ->
+                            onSearchChange(q)
+                            onCommitSearch(q)
+                        },
+                        onRemoveQuery = onRemoveRecentSearch,
+                        onClearAll = onClearRecentSearches
+                    )
+                }
 
                 FilterChipStrip(
                     state = state,
@@ -367,6 +419,9 @@ fun HomeScreen(
                             val id = entry.note.id
                             selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
                         } else {
+                            if (state.searchQuery.isNotBlank()) {
+                                onCommitSearch(state.searchQuery)
+                            }
                             onOpenNote(entry)
                         }
                     }
@@ -419,21 +474,40 @@ fun HomeScreen(
                         items = state.otherNotes,
                         key = { it.note.id }
                     ) { entry ->
-                        NoteCard(
-                            entry = entry,
-                            isGrid = state.isGridView,
-                            showTrashCountdown = state.destination == NavDestination.TRASH,
-                            searchQuery = state.searchQuery,
-                            compact = isCompact,
-                            isSelected = entry.note.id in activeSelectedIds,
-                            selectionMode = selectionMode,
-                            onClick = { handleCardTap(entry) },
-                            onLongClick = { handleCardLongPress(entry) },
-                            onHashtagClick = onSelectHashtag,
-                            onToggleChecklistItem = if (state.destination == NavDestination.TRASH) null else { itemId ->
-                                onToggleChecklistItem(entry.note.id, itemId)
-                            }
-                        )
+                        val swipeEnabled = !state.isGridView && !selectionMode && state.destination != NavDestination.TRASH
+                        if (swipeEnabled) {
+                            SwipeableNoteCard(
+                                entry = entry,
+                                isGrid = false,
+                                showTrashCountdown = false,
+                                searchQuery = state.searchQuery,
+                                compact = isCompact,
+                                isSelected = entry.note.id in activeSelectedIds,
+                                selectionMode = false,
+                                onClick = { handleCardTap(entry) },
+                                onLongClick = { handleCardLongPress(entry) },
+                                onHashtagClick = onSelectHashtag,
+                                onToggleChecklistItem = { itemId -> onToggleChecklistItem(entry.note.id, itemId) },
+                                onSwipePin = { onTogglePin(entry.note.id) },
+                                onSwipeArchive = { onToggleArchive(entry) }
+                            )
+                        } else {
+                            NoteCard(
+                                entry = entry,
+                                isGrid = state.isGridView,
+                                showTrashCountdown = state.destination == NavDestination.TRASH,
+                                searchQuery = state.searchQuery,
+                                compact = isCompact,
+                                isSelected = entry.note.id in activeSelectedIds,
+                                selectionMode = selectionMode,
+                                onClick = { handleCardTap(entry) },
+                                onLongClick = { handleCardLongPress(entry) },
+                                onHashtagClick = onSelectHashtag,
+                                onToggleChecklistItem = if (state.destination == NavDestination.TRASH) null else { itemId ->
+                                    onToggleChecklistItem(entry.note.id, itemId)
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -456,6 +530,7 @@ fun HomeScreen(
     if (showTemplatesSheet) {
         TemplatesPickerSheet(
             customTemplates = state.customTemplates,
+            onOpenDailyNote = onOpenDailyNote,
             onSelectTemplate = onCreateFromTemplate,
             onSelectCustomTemplate = onCreateFromCustomTemplate,
             onDeleteCustomTemplate = onDeleteCustomTemplate,
@@ -538,8 +613,10 @@ fun HomeScreen(
             onPickLabels = { labelsTarget = target },
             onArchiveToggle = { onToggleArchive(target) },
             onCopy = { copyNoteToClipboard(context, formatNoteForSharing(target)) },
+            onDuplicate = { onDuplicateNote(target) },
             onShare = { shareNoteText(context, target.note.title, formatNoteForSharing(target)) },
             onExportPdf = { onExportPdf(target) },
+            onExportMarkdown = { onExportMarkdown(target) },
             onSendToSahlTasks = { onSendToSahlTasks(target) },
             onTrash = { onMoveToTrash(target.note.id) },
             onRestore = { onRestoreNote(target.note.id) },
@@ -590,6 +667,172 @@ fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeableNoteCard(
+    entry: NoteWithDetails,
+    isGrid: Boolean,
+    showTrashCountdown: Boolean,
+    searchQuery: String,
+    compact: Boolean,
+    isSelected: Boolean,
+    selectionMode: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onHashtagClick: (String) -> Unit,
+    onToggleChecklistItem: ((String) -> Unit)?,
+    onSwipePin: () -> Unit,
+    onSwipeArchive: () -> Unit
+) {
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    onSwipePin()
+                    false
+                }
+                SwipeToDismissBoxValue.EndToStart -> {
+                    onSwipeArchive()
+                    false
+                }
+                SwipeToDismissBoxValue.Settled -> false
+            }
+        }
+    )
+
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = true,
+        enableDismissFromEndToStart = true,
+        backgroundContent = {
+            val isStart = dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            val bgColor = if (isStart) GoldAccent.copy(alpha = 0.22f) else EmeraldAccent.copy(alpha = 0.24f)
+            val icon = when {
+                isStart -> Icons.Rounded.PushPin
+                entry.note.isArchived -> Icons.Rounded.Unarchive
+                else -> Icons.Rounded.Archive
+            }
+            val labelRes = when {
+                isStart -> if (entry.note.isPinned) R.string.unpin else R.string.pin
+                entry.note.isArchived -> R.string.unarchive
+                else -> R.string.archive
+            }
+            val tint = if (isStart) GoldAccent else EmeraldAccent
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = bgColor,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = if (isStart) Arrangement.Start else Arrangement.End
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(imageVector = icon, contentDescription = null, tint = tint)
+                        Text(
+                            text = stringResource(labelRes),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = tint
+                        )
+                    }
+                }
+            }
+        },
+        content = {
+            NoteCard(
+                entry = entry,
+                isGrid = isGrid,
+                showTrashCountdown = showTrashCountdown,
+                searchQuery = searchQuery,
+                compact = compact,
+                isSelected = isSelected,
+                selectionMode = selectionMode,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onHashtagClick = onHashtagClick,
+                onToggleChecklistItem = onToggleChecklistItem
+            )
+        }
+    )
+}
+
+@Composable
+private fun RecentSearchesRow(
+    recentSearches: List<String>,
+    onSelectQuery: (String) -> Unit,
+    onRemoveQuery: (String) -> Unit,
+    onClearAll: () -> Unit
+) {
+    LazyRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        item(key = "recent_label") {
+            Icon(
+                imageVector = Icons.Rounded.History,
+                contentDescription = stringResource(R.string.search_recent_label),
+                tint = TextMuted,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        items(items = recentSearches, key = { "recent_$it" }) { q ->
+            Surface(
+                shape = RoundedCornerShape(99.dp),
+                color = EmeraldSurfaceElevated,
+                border = BorderStroke(1.dp, EmeraldBorder),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(99.dp))
+                    .clickable { onSelectQuery(q) }
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = q,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            textDirection = TextDirection.Content
+                        ),
+                        color = TextPrimary,
+                        maxLines = 1
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.search_clear),
+                        tint = TextMuted,
+                        modifier = Modifier
+                            .size(14.dp)
+                            .clickable { onRemoveQuery(q) }
+                    )
+                }
+            }
+        }
+        item(key = "recent_clear") {
+            Text(
+                text = stringResource(R.string.search_recent_clear),
+                style = MaterialTheme.typography.labelSmall,
+                color = GoldAccent,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onClearAll)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            )
+        }
+    }
+}
+
 @Composable
 private fun TopSearchHeader(
     query: String,
@@ -597,6 +840,8 @@ private fun TopSearchHeader(
     hasActiveSortOrColor: Boolean,
     onOpenDrawer: () -> Unit,
     onSearchChange: (String) -> Unit,
+    onSearchSubmit: () -> Unit = {},
+    onSearchFocusChange: (Boolean) -> Unit = {},
     onOpenSortSheet: () -> Unit,
     onToggleGridView: () -> Unit
 ) {
@@ -654,8 +899,12 @@ private fun TopSearchHeader(
                         color = TextPrimary,
                         textDirection = TextDirection.Content
                     ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSearchSubmit() }),
                     cursorBrush = SolidColor(GoldAccent),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { onSearchFocusChange(it.isFocused) }
                 )
             }
 

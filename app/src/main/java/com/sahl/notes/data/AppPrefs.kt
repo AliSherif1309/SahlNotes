@@ -2,6 +2,7 @@ package com.sahl.notes.data
 
 import android.content.Context
 import android.content.res.Configuration
+import org.json.JSONArray
 import java.util.Locale
 
 enum class AppLanguage(val code: String) {
@@ -59,6 +60,8 @@ object AppPrefs {
     private const val KEY_CARD_DENSITY = "card_density"
     private const val KEY_INLINE_QUICK_CAPTURE = "inline_quick_capture"
     private const val KEY_SINGLE_WIDGET_NOTE_PREFIX = "single_widget_note_"
+    private const val KEY_RECENT_SEARCHES = "recent_searches_json"
+    private const val MAX_RECENT_SEARCHES = 6
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -135,6 +138,48 @@ object AppPrefs {
 
     fun clearSingleWidgetNoteId(context: Context, widgetId: Int) {
         prefs(context).edit().remove("$KEY_SINGLE_WIDGET_NOTE_PREFIX$widgetId").apply()
+    }
+
+    fun getRecentSearches(context: Context): List<String> {
+        val raw = prefs(context).getString(KEY_RECENT_SEARCHES, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optString(i).trim()
+                    if (item.isNotEmpty()) add(item)
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun saveRecentSearches(context: Context, items: List<String>) {
+        val arr = JSONArray()
+        items.take(MAX_RECENT_SEARCHES).forEach { arr.put(it) }
+        prefs(context).edit().putString(KEY_RECENT_SEARCHES, arr.toString()).apply()
+    }
+
+    fun addRecentSearch(context: Context, query: String): List<String> {
+        val cleaned = query.trim()
+        if (cleaned.length < 2) return getRecentSearches(context)
+        val updated = buildList {
+            add(cleaned)
+            getRecentSearches(context).forEach { existing ->
+                if (!existing.equals(cleaned, ignoreCase = true)) add(existing)
+            }
+        }.take(MAX_RECENT_SEARCHES)
+        saveRecentSearches(context, updated)
+        return updated
+    }
+
+    fun removeRecentSearch(context: Context, query: String): List<String> {
+        val updated = getRecentSearches(context).filterNot { it.equals(query.trim(), ignoreCase = true) }
+        saveRecentSearches(context, updated)
+        return updated
+    }
+
+    fun clearRecentSearches(context: Context) {
+        prefs(context).edit().remove(KEY_RECENT_SEARCHES).apply()
     }
 
     fun wrapContext(base: Context): Context {
